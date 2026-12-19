@@ -316,8 +316,9 @@ Resultado de referencia en este host (2026-12-19): `729 passed, 0 failed,
 0 skipped` con `bash tests/test.sh`. La suite rootless no arranca una ISO
 completa en QEMU/OVMF (usa dobles de `xpm`); la validación real se hace con
 `../scripts/build-iso-online.sh` y QEMU/OVMF contra mirrors Arch online: ISO
-UEFI arrancada con GRUB, `xinstall` online E2E y arranque del sistema
-instalado con kernel Kavrion validadas en este host.
+UEFI arrancada con GRUB, `xinstall` online E2E (core y full/Hyprland con AUR
+vía `xpm-aur`) y arranque del sistema instalado con kernel Kavrion validadas
+en este host.
 
 ## ISO online de X Linux (Kavrion kernel)
 
