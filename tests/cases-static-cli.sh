@@ -216,7 +216,7 @@ test_dry_run() {
         -w "$work" -o "$out" "$PROFILE"
     assert_file_contains "dry-run override label" "$LAST_OUT" "iso_label: LAB_OVR"
     assert_file_contains "dry-run override install_dir" "$LAST_OUT" "install_dir: dirx"
-    assert_file_contains "dry-run override packages count" "$LAST_OUT" "packages: 54"
+    assert_file_contains "dry-run override packages count" "$LAST_OUT" "packages: 57"
 
     SOURCE_DATE_EPOCH=$EPOCH run_cli_expect_ok "dry-run persistence option succeeds" \
         --dry-run --no-kavrion --persistence-label persist9 -w "$work" -o "$out" "$PROFILE"

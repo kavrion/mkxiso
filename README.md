@@ -165,6 +165,7 @@ Salidas por modo:
 | `--live-kernel <arch\|kavrion>` | Kernel live Arch o adaptador Kavrion experimental. |
 | `--kavrion-live` | Añade entrada live KBI Kavrion (`--kavrion-kernel-efi`, `--kavrion-initramfs`). |
 | `--no-kavrion`, `--kavrion-repo DIR`, `--build-kavrion` | Overlay y repo Kavrion. |
+| `kavrion_overlay="online"` (perfil) | Overlay directo sin repo local: kernel, scripts, `xpm`/`xpkg`/`xpm-aur` como archivos; requiere `KAVRION_KERNEL_EFI`/`KAVRION_ONLINE_INITRAMFS` y binarios. |
 | `--offline` | Exige servidores `file://` en todos los repos. |
 | `--offline-repo DIR` | Sustituye repos remotos por `arch` local `file://DIR`. |
 | `--ala DATE`/`--snapshot DATE` | Arch Linux Archive `YYYY/MM/DD`. |
@@ -312,10 +313,22 @@ experimental, `validate-static.sh` y `qemu-harness.sh` (dry-run, contrato y
 loop real con QEMU falso).
 
 Resultado de referencia en este host (2026-12-19): `729 passed, 0 failed,
-0 skipped` con `bash tests/test.sh`. La suite no arranca una ISO Arch
-completa en QEMU/OVMF porque este host no tiene mirrors/repos offline con los
-paquetes del live; el harness `tests/qemu-harness.sh` queda listo para esa
-validación local.
+0 skipped` con `bash tests/test.sh`. La suite rootless no arranca una ISO
+completa en QEMU/OVMF (usa dobles de `xpm`); la validación real se hace con
+`../scripts/build-iso-online.sh` y QEMU/OVMF contra mirrors Arch online: ISO
+UEFI arrancada con GRUB, `xinstall` online E2E y arranque del sistema
+instalado con kernel Kavrion validadas en este host.
+
+## ISO online de X Linux (Kavrion kernel)
+
+El perfil `profile/` usa `kavrion_overlay="online"`: el rootfs live se
+construye con paquetes Arch oficiales (xpm online) y el overlay añade el kernel
+Kavrion, los scripts, el instalador y los binarios `xpm`/`xpkg`/`xpm-aur`
+directamente, sin repositorio local ni `.xp` embebidos. El constructor completo
+es `../scripts/build-iso-online.sh`, que compila herramientas y kernel, genera
+el initramfs oficial, y ejecuta `mkxiso` con `--allow-rootless`. El flujo
+instala online (mirrors Arch + AUR con `xpm-aur`) y no copia ningún repo local
+al sistema destino.
 
 ## Limitaciones y trabajo fuera de mkxiso
 
@@ -325,9 +338,10 @@ validación local.
   monta squashfs/ISO9660/loop, por lo que el live Kavrion completo requiere
   soporte en el kernel.
 - La validación de arranque real en QEMU/OVMF/BIOS/Secure Boot/TPM y la
-  instalación E2E con los paquetes del perfil dependen de disponer de mirrors
-  Arch o un repo offline completo en el host; el harness y los hooks están
-  incluidos, pero no se ejecutan en la suite rootless por defecto.
+  instalación E2E con los paquetes del perfil requieren red/mirrors Arch en el
+  host; `scripts/build-iso-online.sh` + QEMU/OVMF cubren el camino online
+  (perfil online, sin repo local), pero la suite rootless por defecto no los
+  ejecuta.
 - El perfil no incluye claves públicas `x-repo` reales (no se versionan claves);
   colocar las claves públicas en `airootfs/etc/xpm/keyring/*.pub` o usar
   `keyring_keys=('ruta/publica.pub')` con `sig_level=required`.

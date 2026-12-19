@@ -515,6 +515,10 @@ validate_profile() {
     if [[ "$package_backend" != "xpm" ]]; then
         profile_validation_error "unsupported package_backend '$package_backend' (only xpm is supported)"
     fi
+    case "$kavrion_overlay" in
+        yes|no|online|0|1|true|false|True|False|TRUE|FALSE) ;;
+        *) profile_validation_error "invalid kavrion_overlay '$kavrion_overlay' (expected yes, no or online)" ;;
+    esac
     case "$package_siglevel" in
         required|optional) ;;
         never)

@@ -149,6 +149,7 @@ EOF
     local prof="$TMP_ROOT/kav-prof"
     make_profile_copy "$prof" >/dev/null
     sed -i "s/^bootmodes=.*/bootmodes=('uefi.systemd-boot')/" "$prof/profiledef.sh"
+    sed -i "s/^kavrion_overlay=.*/kavrion_overlay=\"yes\"/" "$prof/profiledef.sh"
     local work="$TMP_ROOT/kav-work" out="$TMP_ROOT/kav-out"
     local log="$TMP_ROOT/kav.log"
     if ! SOURCE_DATE_EPOCH=$EPOCH KAVRION_WORKSPACE="$ws" XPM_BIN="$fake/xpm" \

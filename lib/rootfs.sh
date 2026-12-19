@@ -13,6 +13,7 @@ KERNEL_IMAGE_NAME="vmlinuz-linux"
 INITRAMFS_IMAGE_NAME="initramfs-linux.img"
 KAVRION_LIVE_EFI_SRC=""
 KAVRION_LIVE_INITRAMFS_SRC=""
+KAVRION_OVERLAY_ONLINE_ACTIVE=0
 
 init_paths() {
     WORK_ROOT="$WORK_DIR/$ARCH/airootfs"
@@ -230,23 +231,33 @@ run_in_chroot() {
         return $?
     fi
     (( USERNS_CHROOT_AVAILABLE )) || return 125
-    unshare -Ur -m bash -c '
+    unshare -Ur -m -p -f bash -c '
         root="$1"
         cmd="$2"
         mkdir -p "$root/proc" "$root/sys" "$root/dev" "$root/run" "$root/tmp" 2>/dev/null || true
         mount -t proc proc "$root/proc" 2>/dev/null || true
         mount -t sysfs sys "$root/sys" 2>/dev/null || true
-        mount --bind /dev "$root/dev" 2>/dev/null || true
+        mount --rbind /dev "$root/dev" 2>/dev/null || true
         mount -t tmpfs tmpfs "$root/run" 2>/dev/null || true
+        mount -t tmpfs tmpfs "$root/tmp" 2>/dev/null || true
         chroot "$root" /bin/sh -c "$cmd"
     ' _ "$root" "$cmd"
 }
 
-kavrion_enabled() {
+kavrion_overlay_mode() {
     case "${kavrion_overlay:-yes}" in
-        no|0|false|False|FALSE) return 1 ;;
-        *) return 0 ;;
+        no|0|false|False|FALSE) printf 'no\n' ;;
+        online|online-only|direct) printf 'online\n' ;;
+        *) printf 'local\n' ;;
     esac
+}
+
+kavrion_enabled() {
+    [[ "$(kavrion_overlay_mode)" != "no" ]]
+}
+
+kavrion_online_enabled() {
+    [[ "$(kavrion_overlay_mode)" == "online" ]]
 }
 
 resolve_kavrion_repo() {
@@ -261,6 +272,115 @@ resolve_kavrion_repo() {
         return 0
     fi
     return 1
+}
+
+resolve_online_tool() {
+    local env_name="$1" cli_name="$2" candidate
+    local -a candidates=()
+    if [[ -n "$cli_name" ]]; then
+        case "$cli_name" in
+            CLI_XPM_BIN) [[ -n "${CLI_XPM_BIN:-}" ]] && candidates+=("$CLI_XPM_BIN") ;;
+            CLI_XPKG_BIN) [[ -n "${CLI_XPKG_BIN:-}" ]] && candidates+=("$CLI_XPKG_BIN") ;;
+        esac
+    fi
+    if [[ -n "$env_name" && -n "${!env_name:-}" ]]; then
+        candidates+=("${!env_name}")
+    fi
+    case "$env_name" in
+        XPM_BIN)
+            candidates+=(
+                "$KAVRION_WORKSPACE/.local/target-packaging/release/xpm"
+                "$KAVRION_WORKSPACE/target/release/xpm"
+                "$KAVRION_WORKSPACE/repos/xpm/target/release/xpm"
+            )
+            ;;
+        XPKG_BIN)
+            candidates+=(
+                "$KAVRION_WORKSPACE/.local/target-packaging/release/xpkg"
+                "$KAVRION_WORKSPACE/target/release/xpkg"
+                "$KAVRION_WORKSPACE/repos/xpkg/target/release/xpkg"
+                "$KAVRION_WORKSPACE/cache/xpm/bundle/bin/xpkg"
+            )
+            ;;
+        XPM_AUR_BIN)
+            candidates+=(
+                "$KAVRION_WORKSPACE/.local/target-packaging/release/xpm-aur"
+                "$KAVRION_WORKSPACE/.local/target-integ/release/xpm-aur"
+                "$KAVRION_WORKSPACE/target/release/xpm-aur"
+                "$KAVRION_WORKSPACE/repos/xpm-aur/target/release/xpm-aur"
+                "$KAVRION_WORKSPACE/cache/xpm/xpm-aur/bin/xpm-aur"
+            )
+            ;;
+    esac
+    local tool_name=""
+    case "$env_name" in
+        XPM_BIN) tool_name="xpm" ;;
+        XPKG_BIN) tool_name="xpkg" ;;
+        XPM_AUR_BIN) tool_name="xpm-aur" ;;
+    esac
+    if [[ -n "$tool_name" ]] && command -v "$tool_name" >/dev/null 2>&1; then
+        candidates+=("$(command -v "$tool_name")")
+    fi
+    for candidate in "${candidates[@]}"; do
+        [[ -n "$candidate" && -x "$candidate" ]] || continue
+        realpath -e -- "$candidate"
+        return 0
+    done
+    return 1
+}
+
+prepare_kavrion_online_assets() {
+    local pkg_dir="$1"
+    local need
+    for need in "$pkg_dir/scripts" "$pkg_dir/installer" "$pkg_dir/policy/policy.toml"; do
+        [[ -e "$need" ]] || die "missing Kavrion overlay source: $need"
+    done
+
+    KAVRION_REPO_DIR=""
+    KAVRION_XPM_BIN="$(resolve_online_tool XPM_BIN CLI_XPM_BIN || true)"
+    KAVRION_XPKG_BIN="$(resolve_online_tool XPKG_BIN CLI_XPKG_BIN || true)"
+    KAVRION_XPM_AUR_BIN="$(resolve_online_tool XPM_AUR_BIN "" || true)"
+    if [[ -z "$KAVRION_XPM_BIN" || -z "$KAVRION_XPKG_BIN" || -z "$KAVRION_XPM_AUR_BIN" ]]; then
+        die "online Kavrion overlay requires xpm, xpkg and xpm-aur binaries (set XPM_BIN/XPKG_BIN/XPM_AUR_BIN or --xpm-bin/--xpkg-bin)"
+    fi
+
+    local efi="${KAVRION_ONLINE_KERNEL_EFI:-${KAVRION_KERNEL_EFI:-}}"
+    if [[ -z "$efi" ]]; then
+        local target_dir="${CARGO_TARGET_DIR:-$KAVRION_WORKSPACE/target}"
+        local candidate
+        for candidate in \
+            "$target_dir/x86_64-unknown-uefi/release/kernel-uefi.efi" \
+            "$KAVRION_WORKSPACE/target/x86_64-unknown-uefi/release/kernel-uefi.efi" \
+            "$KAVRION_WORKSPACE/.local/target-packaging/x86_64-unknown-uefi/release/kernel-uefi.efi"; do
+            if [[ -f "$candidate" ]]; then
+                efi="$candidate"
+                break
+            fi
+        done
+    fi
+    [[ -n "$efi" && -f "$efi" ]] || die "online Kavrion overlay requires kernel.efi (set KAVRION_KERNEL_EFI or build it with cargo xtask uefi --release)"
+    [[ "$(head -c 2 -- "$efi" | od -An -tx1 | tr -d ' \n')" == "4d5a" ]] || die "Kavrion kernel image is not a PE/EFI binary: $efi"
+
+    local initrd="${KAVRION_ONLINE_INITRAMFS:-${KAVRION_INITRAMFS:-}}"
+    if [[ -z "$initrd" || ! -f "$initrd" ]]; then
+        local build_dir="$WORK_DIR/kavrion-online-initramfs"
+        log_info "Building Kavrion initramfs for the online overlay"
+        run_cmd bash "$pkg_dir/initramfs/build.sh" "$build_dir" >/dev/null
+        initrd="$build_dir/initramfs.cpio"
+    fi
+    [[ -s "$initrd" ]] || die "online Kavrion overlay requires initramfs.cpio"
+
+    local version="${KAVRION_ONLINE_VERSION:-}"
+    if [[ -z "$version" && -f "$pkg_dir/PKGBUILD" ]]; then
+        version="$(sed -n 's/^pkgver=//p' "$pkg_dir/PKGBUILD" | head -1)"
+    fi
+    [[ -n "$version" ]] || version="0.1.0"
+
+    KAVRION_ONLINE_KERNEL_EFI="$(realpath -e -- "$efi")"
+    KAVRION_ONLINE_INITRAMFS="$(realpath -e -- "$initrd")"
+    KAVRION_ONLINE_VERSION="$version"
+    KAVRION_ONLINE_KERNEL_DIR="${version}-kavrion"
+    log_debug "Kavrion online assets: xpm=$KAVRION_XPM_BIN xpkg=$KAVRION_XPKG_BIN xpm-aur=$KAVRION_XPM_AUR_BIN kernel=$KAVRION_ONLINE_KERNEL_EFI initramfs=$KAVRION_ONLINE_INITRAMFS version=$version"
 }
 
 prepare_kavrion_repo() {
@@ -279,6 +399,17 @@ prepare_kavrion_repo() {
     KAVRION_WORKSPACE="${KAVRION_WORKSPACE:-$(cd -- "$SCRIPT_DIR/.." && pwd)}"
     local pkg_dir="$KAVRION_WORKSPACE/repos/kernel-packaging"
     [[ -d "$pkg_dir" ]] || die "Kavrion workspace not found at $KAVRION_WORKSPACE (missing repos/kernel-packaging)"
+
+    local force_local=0
+    if [[ -n "${CLI_KAVRION_REPO:-}" || -n "${KAVRION_REPO_OUT:-}" ]] || (( CLI_BUILD_KAVRION )); then
+        force_local=1
+    fi
+    if kavrion_online_enabled && (( ! force_local )); then
+        KAVRION_OVERLAY_ONLINE_ACTIVE=1
+        prepare_kavrion_online_assets "$pkg_dir"
+        return 0
+    fi
+    KAVRION_OVERLAY_ONLINE_ACTIVE=0
 
     local repo_candidate=""
     if [[ -n "${CLI_KAVRION_REPO:-}" ]]; then
@@ -762,6 +893,84 @@ finalize_live_root() {
     run_finalizers
 }
 
+apply_kavrion_online_overlay() {
+    local pkg_dir="$KAVRION_WORKSPACE/repos/kernel-packaging"
+    [[ -d "$pkg_dir/scripts" && -d "$pkg_dir/installer" ]] || die "missing Kavrion overlay source under $pkg_dir"
+    [[ -n "${KAVRION_ONLINE_KERNEL_EFI:-}" && -s "$KAVRION_ONLINE_KERNEL_EFI" ]] || die "internal error: online kernel.efi not prepared"
+    [[ -n "${KAVRION_ONLINE_INITRAMFS:-}" && -s "$KAVRION_ONLINE_INITRAMFS" ]] || die "internal error: online initramfs.cpio not prepared"
+
+    log_info "Applying online Kavrion live overlay (no local package repository)"
+    install -d -m0755 \
+        "$WORK_ROOT/usr/bin" \
+        "$WORK_ROOT/usr/share/kavrion" \
+        "$WORK_ROOT/usr/share/kavrion/kernel-policy" \
+        "$WORK_ROOT/usr/lib/kavrion/kernel-policy" \
+        "$WORK_ROOT/usr/share/x" \
+        "$WORK_ROOT/etc" \
+        "$WORK_ROOT/etc/xpm/gnupg" \
+        "$WORK_ROOT/etc/xpm/keyring" \
+        "$WORK_ROOT/etc/systemd/system/multi-user.target.wants"
+
+    install -m0755 "$KAVRION_XPM_BIN" "$WORK_ROOT/usr/bin/xpm"
+    install -m0755 "$KAVRION_XPKG_BIN" "$WORK_ROOT/usr/bin/xpkg"
+    install -m0755 "$KAVRION_XPM_AUR_BIN" "$WORK_ROOT/usr/bin/xpm-aur"
+
+    rm -rf -- "$WORK_ROOT/usr/share/kavrion/scripts" "$WORK_ROOT/usr/share/kavrion/installer" \
+        "$WORK_ROOT/usr/share/x/config"
+    mkdir -p -- "$WORK_ROOT/usr/share/kavrion/scripts" "$WORK_ROOT/usr/share/kavrion/installer" \
+        "$WORK_ROOT/usr/share/x/config"
+    cp -a --no-preserve=ownership,mode -- "$pkg_dir/scripts/." "$WORK_ROOT/usr/share/kavrion/scripts/"
+    cp -a --no-preserve=ownership,mode -- "$pkg_dir/installer/." "$WORK_ROOT/usr/share/kavrion/installer/"
+    cp -a --no-preserve=ownership,mode -- "$pkg_dir/scripts/config/." "$WORK_ROOT/usr/share/x/config/"
+    find "$WORK_ROOT/usr/share/kavrion/scripts" "$WORK_ROOT/usr/share/kavrion/installer" \
+        -type f \( -name '*.sh' -o -name 'x' -o -name 'xinstall' \) \
+        -exec chmod 0755 {} +
+
+    ln -sfn /usr/share/kavrion/scripts/bin/x "$WORK_ROOT/usr/bin/x"
+    ln -sfn /usr/share/kavrion/installer/xinstall "$WORK_ROOT/usr/bin/xinstall"
+
+    local kdir="$WORK_ROOT/usr/share/kavrion/kernel/$KAVRION_ONLINE_KERNEL_DIR"
+    rm -rf -- "$WORK_ROOT/usr/share/kavrion/kernel"/*-kavrion "$WORK_ROOT/usr/share/kavrion/kernel/current"
+    mkdir -p -- "$kdir"
+    install -m0644 "$KAVRION_ONLINE_KERNEL_EFI" "$kdir/kernel.efi"
+    install -m0644 "$KAVRION_ONLINE_INITRAMFS" "$kdir/initramfs.cpio"
+    printf '%s\n' "$KAVRION_ONLINE_VERSION" > "$kdir/version"
+    printf '%s\n' "1" > "$kdir/abi"
+    printf '%s\n' "$ARCH" > "$kdir/arch"
+    printf '%s\n' "KMA 1" > "$kdir/module-abi"
+    printf '%s\n' "kavrion-kernel" > "$kdir/pkgbase"
+    chmod 0644 "$kdir/version" "$kdir/abi" "$kdir/arch" "$kdir/module-abi" "$kdir/pkgbase"
+    ln -sfn "$KAVRION_ONLINE_KERNEL_DIR" "$WORK_ROOT/usr/share/kavrion/kernel/current"
+
+    install -m0644 "$pkg_dir/policy/policy.toml" \
+        "$WORK_ROOT/usr/share/kavrion/kernel-policy/policy.toml"
+    printf 'schema=1\npolicy=policy.toml\n' > "$WORK_ROOT/usr/lib/kavrion/kernel-policy/schema.txt"
+    cat > "$WORK_ROOT/usr/lib/kavrion/kernel-policy/README" <<'EOF'
+Kavrion kernel policy (data only).
+
+xpm reads /usr/share/kavrion/kernel-policy/policy.toml, applies
+/etc/kavrion/kernel-policy.d/*.toml overrides and selects the profile
+from /etc/kavrion/profile (kavrion or arch-compat). Both profiles use
+the official Arch userland repositories; Arch kernels stay blocked.
+EOF
+    chmod 0644 "$WORK_ROOT/usr/lib/kavrion/kernel-policy/schema.txt" \
+        "$WORK_ROOT/usr/lib/kavrion/kernel-policy/README"
+
+    if [[ ! -f "$WORK_ROOT/etc/xpm.conf" ]]; then
+        generate_live_xpm_conf "$WORK_ROOT/etc/xpm.conf"
+    fi
+    chmod 0644 -- "$WORK_ROOT/etc/xpm.conf"
+
+    if [[ -f "$pkg_dir/installer/kavrion-autoinstall.service" ]]; then
+        install -Dm0644 "$pkg_dir/installer/kavrion-autoinstall.service" \
+            "$WORK_ROOT/etc/systemd/system/kavrion-autoinstall.service"
+        ln -sfn /etc/systemd/system/kavrion-autoinstall.service \
+            "$WORK_ROOT/etc/systemd/system/multi-user.target.wants/kavrion-autoinstall.service"
+    fi
+    ln -sfn /usr/lib/systemd/system/NetworkManager.service \
+        "$WORK_ROOT/etc/systemd/system/multi-user.target.wants/NetworkManager.service"
+}
+
 apply_kavrion_overlay() {
     if ! kavrion_enabled; then
         return 0
@@ -770,6 +979,10 @@ apply_kavrion_overlay() {
     array_contains iso "${buildmodes[@]}" && want_iso=1
     array_contains netboot "${buildmodes[@]}" && want_netboot=1
     if (( ! want_iso && ! want_netboot )); then
+        return 0
+    fi
+    if (( KAVRION_OVERLAY_ONLINE_ACTIVE )); then
+        apply_kavrion_online_overlay
         return 0
     fi
     [[ -n "${KAVRION_REPO_DIR:-}" ]] || die "internal error: Kavrion repo not prepared"
@@ -957,17 +1170,23 @@ prepare_fakeroot_state() {
 }
 
 run_image_tool_prefix() {
+    if (( EUID != 0 )) && (( USERNS_CHROOT_AVAILABLE )); then
+        printf '%s\0' unshare -Ur -m --
+    fi
     if [[ -n "${ROOT_OWNERSHIP_STATE:-}" && -f "$ROOT_OWNERSHIP_STATE" ]]; then
         printf '%s\0' fakeroot -i "$ROOT_OWNERSHIP_STATE" --
     fi
 }
 
 run_image_tool() {
-    if [[ -n "${ROOT_OWNERSHIP_STATE:-}" && -f "$ROOT_OWNERSHIP_STATE" ]]; then
-        run_cmd fakeroot -i "$ROOT_OWNERSHIP_STATE" -- "$@"
-    else
-        run_cmd "$@"
+    local -a prefix=()
+    if (( EUID != 0 )) && (( USERNS_CHROOT_AVAILABLE )); then
+        prefix+=(unshare -Ur -m --)
     fi
+    if [[ -n "${ROOT_OWNERSHIP_STATE:-}" && -f "$ROOT_OWNERSHIP_STATE" ]]; then
+        prefix+=(fakeroot -i "$ROOT_OWNERSHIP_STATE" --)
+    fi
+    run_cmd "${prefix[@]}" "$@"
 }
 
 check_initramfs_ucode() {
@@ -1271,11 +1490,14 @@ update_os_release() {
 
 cleanup_rootfs() {
     log_info "Cleaning up live rootfs"
-    rm -rf -- "$BOOT_DIR"
-    mkdir -p -- "$BOOT_DIR"
-    if [[ -d "$WORK_ROOT/boot" ]]; then
+    chmod u+w -- "$WORK_ROOT" 2>/dev/null || true
+    if [[ -d "$WORK_ROOT/boot" ]] && [[ -n "$(find "$WORK_ROOT/boot" -mindepth 1 -print -quit 2>/dev/null)" ]]; then
+        rm -rf -- "$BOOT_DIR"
+        mkdir -p -- "$BOOT_DIR"
         cp -a --no-preserve=ownership -- "$WORK_ROOT/boot/." "$BOOT_DIR/"
         find "$WORK_ROOT/boot" -mindepth 1 -delete
+    else
+        mkdir -p -- "$BOOT_DIR"
     fi
 
     if [[ -d "$WORK_ROOT/var/lib/xpm/sync" ]]; then
@@ -1330,6 +1552,7 @@ cleanup_rootfs() {
     mkdir -p -- "$WORK_ROOT/etc" "$WORK_ROOT/usr/lib" "$WORK_ROOT/tmp" "$WORK_ROOT/var/tmp" \
         "$WORK_ROOT/var/log" "$WORK_ROOT/var/lib" "$WORK_ROOT/var/cache" "$WORK_ROOT/run" \
         "$WORK_ROOT/proc" "$WORK_ROOT/sys" "$WORK_ROOT/dev"
+    chmod 0755 -- "$WORK_ROOT" 2>/dev/null || true
     chmod 1777 -- "$WORK_ROOT/tmp" "$WORK_ROOT/var/tmp" 2>/dev/null || true
     rm -f -- "$WORK_ROOT/etc/xpm/gnupg/.mkxiso-keyring"
     rm -f -- "$WORK_ROOT/etc/machine-id"
@@ -1423,19 +1646,11 @@ build_ext4_squashfs_image() {
     local seed
     seed="$(ext4_hash_seed "$SOURCE_DATE_EPOCH")"
     log_info "Creating ext4 image ($size) and wrapping it in squashfs"
-    if [[ -n "${ROOT_OWNERSHIP_STATE:-}" ]]; then
-        run_cmd fakeroot -i "$ROOT_OWNERSHIP_STATE" -- env E2FSPROGS_FAKE_TIME="$SOURCE_DATE_EPOCH" \
-            mkfs.ext4 -q -F -m 0 -U clear \
-            -O ^has_journal,^resize_inode \
-            -E "lazy_itable_init=0,root_owner=0:0,hash_seed=$seed" \
-            -d "$WORK_ROOT" "$ext4_img"
-    else
-        run_cmd env E2FSPROGS_FAKE_TIME="$SOURCE_DATE_EPOCH" \
-            mkfs.ext4 -q -F -m 0 -U clear \
-            -O ^has_journal,^resize_inode \
-            -E "lazy_itable_init=0,root_owner=0:0,hash_seed=$seed" \
-            -d "$WORK_ROOT" "$ext4_img"
-    fi
+    run_image_tool env E2FSPROGS_FAKE_TIME="$SOURCE_DATE_EPOCH" \
+        mkfs.ext4 -q -F -m 0 -U clear \
+        -O ^has_journal,^resize_inode \
+        -E "lazy_itable_init=0,root_owner=0:0,hash_seed=$seed" \
+        -d "$WORK_ROOT" "$ext4_img"
     [[ -s "$ext4_img" ]] || die "mkfs.ext4 did not produce $ext4_img"
     build_squashfs_from "$ext4_img" "$out_dir"
     rm -rf -- "$ext4_dir"
