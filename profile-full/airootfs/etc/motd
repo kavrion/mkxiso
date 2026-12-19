@@ -1,0 +1,10 @@
+Kavrion / X Linux full live medium (Hyprland desktop target)
+
+Run `xinstall` to install the system. The target boots the Kavrion kernel with
+an ext4 root filesystem, systemd-boot and a Kavrion Boot Image (UEFI only).
+
+Hyprland, Waybar, kitty and Hyprpaper are preconfigured under /etc/skel for
+the installed desktop user.
+
+Unattended: add `kavrion.auto=1` (or `xauto=1`) to the kernel command line and
+attach a disk labeled `cidata` with `x-install.json`.

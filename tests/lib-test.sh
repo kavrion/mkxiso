@@ -1,0 +1,364 @@
+#!/usr/bin/env bash
+# Shared helpers and fixtures for the mkxiso test suite (sourced by test.sh).
+
+TESTS_DIR="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+MKXISO_DIR="$(cd -- "$TESTS_DIR/.." && pwd)"
+MKXISO="$MKXISO_DIR/mkxiso"
+PROFILE="$MKXISO_DIR/profile"
+PROFILE_FULL="$MKXISO_DIR/profile-full"
+WORKSPACE="$(cd -- "$MKXISO_DIR/.." && pwd)"
+TMP_BASE="${MKXISO_TEST_TMP:-$WORKSPACE/.local/tmp/mkxiso}"
+mkdir -p -- "$TMP_BASE"
+TMP_ROOT="$(mktemp -d "$TMP_BASE/mkxiso-tests.XXXXXX")"
+mkdir -p -- "$TMP_ROOT/tmp"
+export TMPDIR="$TMP_ROOT/tmp"
+export MKXISO_TMP_DIR="$TMP_ROOT/tmp"
+export MKXISO_QEMU_TMP="$TMP_ROOT/tmp"
+
+CASE_ID=0
+PASS_COUNT=0
+FAIL_COUNT=0
+SKIP_COUNT=0
+LAST_OUT=""
+GPG_READY=0
+CMS_READY=0
+GPG_SECRET="$TMP_ROOT/sign/secret.gpg"
+GPG_PUBLIC="$TMP_ROOT/sign/public.gpg"
+CMS_CERT="$TMP_ROOT/sign/cms-cert.pem"
+CMS_KEY="$TMP_ROOT/sign/cms-key.pem"
+CMS_CSR="$TMP_ROOT/sign/cms.csr"
+SYNTH_ROOT="$TMP_ROOT/synth-root"
+BASE_PROFILE="$TMP_ROOT/profile-base"
+MAKE_PROFILE_BASE_DONE=0
+EPOCH=1700000000
+
+cleanup_tests() {
+    chmod -R u+w -- "$TMP_ROOT" 2>/dev/null || true
+    rm -rf -- "$TMP_ROOT"
+}
+
+pass() {
+    PASS_COUNT=$((PASS_COUNT + 1))
+    printf 'ok %d - %s\n' "$((PASS_COUNT + FAIL_COUNT))" "$1"
+}
+
+fail() {
+    FAIL_COUNT=$((FAIL_COUNT + 1))
+    printf 'not ok %d - %s: %s\n' "$((PASS_COUNT + FAIL_COUNT))" "$1" "${2:-}" >&2
+}
+
+skip() {
+    SKIP_COUNT=$((SKIP_COUNT + 1))
+    printf 'skip - %s: %s\n' "$1" "${2:-}"
+}
+
+assert_eq() {
+    local name="$1" expected="$2" actual="$3"
+    if [[ "$expected" == "$actual" ]]; then
+        pass "$name"
+    else
+        fail "$name" "expected '$expected', got '$actual'"
+    fi
+}
+
+assert_file_contains() {
+    local name="$1" file="$2" needle="$3"
+    if [[ -f "$file" ]] && grep -Fq -- "$needle" "$file"; then
+        pass "$name"
+    else
+        fail "$name" "missing '$needle' in $file"
+    fi
+}
+
+assert_file_not_contains() {
+    local name="$1" file="$2" needle="$3"
+    if [[ -f "$file" ]] && ! grep -Fq -- "$needle" "$file"; then
+        pass "$name"
+    else
+        fail "$name" "unexpected '$needle' in $file"
+    fi
+}
+
+assert_file_exists() {
+    local name="$1" path="$2"
+    if [[ -e "$path" ]]; then
+        pass "$name"
+    else
+        fail "$name" "missing $path"
+    fi
+}
+
+assert_path_absent() {
+    local name="$1" path="$2"
+    if [[ ! -e "$path" && ! -L "$path" ]]; then
+        pass "$name"
+    else
+        fail "$name" "unexpected path $path"
+    fi
+}
+
+assert_dir_exists() {
+    local name="$1" path="$2"
+    if [[ -d "$path" ]]; then
+        pass "$name"
+    else
+        fail "$name" "missing directory $path"
+    fi
+}
+
+assert_cmd_ok() {
+    local name="$1"
+    shift
+    if "$@" >/dev/null 2>&1; then
+        pass "$name"
+    else
+        fail "$name" "command failed: $*"
+    fi
+}
+
+assert_symlink() {
+    local name="$1" path="$2" target="${3:-}"
+    if [[ ! -L "$path" ]]; then
+        fail "$name" "not a symlink: $path"
+    elif [[ -n "$target" && "$(readlink -- "$path")" != "$target" ]]; then
+        fail "$name" "symlink target is $(readlink -- "$path"), expected $target"
+    else
+        pass "$name"
+    fi
+}
+
+run_cli_expect_fail() {
+    local name="$1" pattern="$2"
+    shift 2
+    CASE_ID=$((CASE_ID + 1))
+    local out="$TMP_ROOT/case-$CASE_ID.out"
+    LAST_OUT="$out"
+    if "$MKXISO" "$@" >"$out" 2>&1; then
+        fail "$name" "unexpected success"
+        return 0
+    fi
+    if grep -Fq -- "$pattern" "$out"; then
+        pass "$name"
+    else
+        fail "$name" "missing error '$pattern' in output: $(head -n 3 "$out" | tr '\n' ' ')"
+    fi
+}
+
+run_cli_expect_fail_code() {
+    local name="$1" pattern="$2" code="$3"
+    shift 3
+    CASE_ID=$((CASE_ID + 1))
+    local out="$TMP_ROOT/case-$CASE_ID.out"
+    LAST_OUT="$out"
+    local rc=0
+    "$MKXISO" "$@" >"$out" 2>&1 || rc=$?
+    if (( rc == 0 )); then
+        fail "$name" "unexpected success"
+        return 0
+    fi
+    if (( rc != code )); then
+        fail "$name" "expected exit $code, got $rc: $(tail -n 2 "$out" | tr '\n' ' ')"
+        return 0
+    fi
+    if grep -Fq -- "$pattern" "$out"; then
+        pass "$name"
+    else
+        fail "$name" "missing error '$pattern' in output: $(head -n 3 "$out" | tr '\n' ' ')"
+    fi
+}
+
+run_cmd_expect_fail_code() {
+    local name="$1" pattern="$2" code="$3"
+    shift 3
+    CASE_ID=$((CASE_ID + 1))
+    local out="$TMP_ROOT/case-$CASE_ID.out"
+    LAST_OUT="$out"
+    local rc=0
+    "$@" >"$out" 2>&1 || rc=$?
+    if (( rc == 0 )); then
+        fail "$name" "unexpected success"
+        return 0
+    fi
+    if (( rc != code )); then
+        fail "$name" "expected exit $code, got $rc: $(tail -n 2 "$out" | tr '\n' ' ')"
+        return 0
+    fi
+    if grep -Fq -- "$pattern" "$out"; then
+        pass "$name"
+    else
+        fail "$name" "missing error '$pattern' in output: $(head -n 3 "$out" | tr '\n' ' ')"
+    fi
+}
+
+run_cli_expect_ok() {
+    local name="$1"
+    shift
+    CASE_ID=$((CASE_ID + 1))
+    local out="$TMP_ROOT/case-$CASE_ID.out"
+    LAST_OUT="$out"
+    if "$MKXISO" "$@" >"$out" 2>&1; then
+        pass "$name"
+    else
+        fail "$name" "$(tail -n 4 "$out" | tr '\n' ' ')"
+    fi
+}
+
+make_profile_copy() {
+    local dest="$1"
+    rm -rf -- "$dest"
+    cp -a "$PROFILE" "$dest"
+    echo "$dest"
+}
+
+make_base_profile() {
+    if (( ! MAKE_PROFILE_BASE_DONE )); then
+        make_profile_copy "$BASE_PROFILE" >/dev/null
+        MAKE_PROFILE_BASE_DONE=1
+    fi
+    rm -rf -- "$TMP_ROOT/profile-work"
+    cp -a "$BASE_PROFILE" "$TMP_ROOT/profile-work"
+    echo "$TMP_ROOT/profile-work"
+}
+
+make_synthetic_root() {
+    local root="${1:-$SYNTH_ROOT}"
+    rm -rf -- "$root"
+    mkdir -p "$root/boot" "$root/etc/systemd/system" "$root/usr/lib" "$root/usr/bin" \
+        "$root/root" "$root/home/x" "$root/etc/skel" "$root/opt/secret" \
+        "$root/var/cache/xpm/pkg" "$root/var/lib/xpm/local" "$root/var/log" \
+        "$root/var/tmp" "$root/tmp" "$root/usr/share/kavrion" \
+        "$root/usr/lib/systemd/boot/efi" "$root/usr/lib/syslinux/bios"
+    printf 'dummy kernel\n' >"$root/boot/vmlinuz-linux"
+    printf 'dummy initramfs\n' >"$root/boot/initramfs-linux.img"
+    printf 'NAME="Kavrion"\nID=kavrion\nPRETTY_NAME="Kavrion Linux"\n' >"$root/usr/lib/os-release"
+    ln -s ../usr/lib/os-release "$root/etc/os-release"
+    printf 'root:x:0:0:root:/root:/bin/bash\nx:x:1000:1000:Kavrion User:/home/x:/bin/sh\n' >"$root/etc/passwd"
+    printf 'root:*:19000:0:99999:7:::\n' >"$root/etc/shadow"
+    printf 'kavrion\n' >"$root/etc/hostname"
+    printf 'welcome\n' >"$root/etc/skel/welcome"
+    printf 'OLD PROFILE\n' >"$root/root/.bash_profile"
+    printf 'secret\n' >"$root/opt/secret/file"
+    chmod 0600 "$root/opt/secret/file"
+    printf 'keep\n' >"$root/var/cache/keep-me"
+    printf 'remove\n' >"$root/var/cache/remove-me"
+    printf 'MZ fake systemd-boot aa64\n' >"$root/usr/lib/systemd/boot/efi/systemd-bootaa64.efi"
+}
+
+setup_fixtures() {
+    make_synthetic_root "$SYNTH_ROOT"
+    make_base_profile >/dev/null
+}
+
+setup_signing_material() {
+    if (( GPG_READY )); then return 0; fi
+    mkdir -p "$TMP_ROOT/sign" "$TMP_ROOT/sign/gnupg"
+    chmod 700 "$TMP_ROOT/sign/gnupg"
+    if GNUPGHOME="$TMP_ROOT/sign/gnupg" gpg --batch --passphrase '' \
+        --quick-generate-key "mkxiso Test <test@mkxiso.invalid>" default default 1 \
+        >/dev/null 2>&1 \
+        && GNUPGHOME="$TMP_ROOT/sign/gnupg" gpg --batch --export-secret-keys >"$GPG_SECRET" 2>/dev/null \
+        && GNUPGHOME="$TMP_ROOT/sign/gnupg" gpg --batch --export >"$GPG_PUBLIC" 2>/dev/null; then
+        GPG_READY=1
+        return 0
+    fi
+    GPG_READY=0
+    return 1
+}
+
+setup_cms_material() {
+    if (( CMS_READY )); then return 0; fi
+    mkdir -p "$TMP_ROOT/sign"
+    if openssl req -x509 -newkey rsa:2048 -keyout "$CMS_KEY" -out "$CMS_CERT" \
+        -days 1 -nodes -subj '/CN=mkxiso-test' >/dev/null 2>&1; then
+        CMS_READY=1
+        return 0
+    fi
+    CMS_READY=0
+    return 1
+}
+
+make_fake_tools() {
+    local dir="$TMP_ROOT/fakebin"
+    mkdir -p "$dir"
+    cat >"$dir/xpm" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+log="${FAKE_XPM_LOG:-/dev/null}"
+printf '%s\n' "$*" >> "$log"
+conf=""
+root=""
+sub=""
+n=0
+args=("$@")
+while (( n < ${#args[@]} )); do
+  a="${args[$n]}"
+  case "$a" in
+    --config|-c) conf="${args[$((n+1))]}"; n=$((n+2));;
+    --root|-r|--dbpath|-b|--cachedir|--scriptlets) n=$((n+2));;
+    --no-confirm|--no-color|--no-shell-integration|--no-alpm-hooks|--noscriptlet|--needed|--as-explicit|--as-deps|--alpm-hooks) n=$((n+1));;
+    sync|install|query) sub="$a"; n=$((n+1)); break;;
+    *) n=$((n+1));;
+  esac
+done
+for (( i=0; i<${#args[@]}; i++ )); do
+  if [[ "${args[$i]}" == "--root" || "${args[$i]}" == "-r" ]]; then root="${args[$((i+1))]}"; fi
+  if [[ "${args[$i]}" == "--config" || "${args[$i]}" == "-c" ]]; then conf="${args[$((i+1))]}"; fi
+done
+if [[ -z "$root" && -n "$conf" && -f "$conf" ]]; then
+  root="$(sed -n 's/^root_dir = "\(.*\)"/\1/p' "$conf" | head -n 1)"
+fi
+pkgs=("${args[@]:$n}")
+case "$sub" in
+  sync)
+    [[ -n "$conf" ]] || exit 1
+    if [[ "${FAKE_XPM_REQUIRE_OFFLINE:-0}" == "1" ]] && grep -Eq 'https?://' "$conf"; then
+      echo "offline violation" >&2; exit 1
+    fi
+    mkdir -p "$root/var/lib/xpm/sync"
+    printf 'sync\n' > "$root/var/lib/xpm/sync/marker"
+    ;;
+  install)
+    mkdir -p "$root/var/lib/xpm/local" "$root/usr/bin" "$root/etc" "$root/usr/lib" \
+      "$root/var/cache/xpm/pkg" "$root/var/log" "$root/boot"
+    for p in "${pkgs[@]}"; do
+      case "$p" in -*) continue;; esac
+      mkdir -p "$root/var/lib/xpm/local/$p" "$root/usr/bin"
+      printf '%%NAME%%\n%s\n\n%%VERSION%%\n1.0-1\n' "$p" > "$root/var/lib/xpm/local/$p/desc"
+      printf '#!/bin/sh\nexit 0\n' > "$root/usr/bin/$p"
+      chmod 0755 "$root/usr/bin/$p"
+    done
+    if [[ ! -f "$root/etc/passwd" ]]; then
+      printf 'root:x:0:0:root:/root:/bin/bash\n' > "$root/etc/passwd"
+    fi
+    if [[ ! -f "$root/etc/os-release" ]]; then
+      printf 'NAME="Kavrion"\nID=kavrion\n' > "$root/usr/lib/os-release"
+      ln -sf ../usr/lib/os-release "$root/etc/os-release"
+    fi
+    if [[ ! -f "$root/boot/vmlinuz-linux" ]]; then
+      printf 'fake kernel %s\n' "$(basename -- "$root")" > "$root/boot/vmlinuz-linux"
+      printf 'fake initramfs\n' > "$root/boot/initramfs-linux.img"
+    fi
+    ;;
+  query)
+    if [[ -d "$root/var/lib/xpm/local" ]]; then
+      for d in "$root"/var/lib/xpm/local/*; do
+        [[ -d "$d" ]] || continue
+        name="$(awk '/^%NAME%$/{getline; print; exit}' "$d/desc")"
+        ver="$(awk '/^%VERSION%$/{getline; print; exit}' "$d/desc")"
+        [[ -n "$name" ]] && printf '%s %s\n' "$name" "$ver"
+      done
+    fi
+    ;;
+  *) exit 1;;
+esac
+EOF
+    chmod +x "$dir/xpm"
+    cp "$dir/xpm" "$dir/xpkg"
+    echo "$dir"
+}
+
+verify_cms_file() {
+    local sig="$1" content="$2" cert="$3"
+    openssl cms -verify -binary -inform DER -in "$sig" -content "$content" \
+        -certfile "$cert" -CAfile "$cert" -purpose any -out /dev/null >/dev/null 2>&1
+}

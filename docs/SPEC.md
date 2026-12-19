@@ -1326,3 +1326,49 @@ corregir en el perfil (fuera del alcance de `mkxiso/docs`):
 - Funciona en el host sin root al menos hasta donde permitan las etapas
   (con `--root-mode=fakeroot`/`prebuilt` o informando claramente de que se
   requiere root para initramfs/scriptlets).
+
+
+---
+
+## 13. Estado implementado (2026-12-19)
+
+Esta especificación se mantiene como contrato de diseño; el estado real del
+código y de la validación local está documentado en `README.md`. Resumen de
+cambios respecto al MVP descrito arriba:
+
+- Modos implementados: `iso`, `netboot`, `bootstrap` y `bootstrap+iso`;
+  `--dry-run`/`--plan`, `--check`, `--resume`, `--allow-rootless`,
+  `--keep-work`, `--keep-work` y códigos de salida 0/1/2/3.
+- Arquitecturas: `x86_64` y `aarch64`; `bios.syslinux` se omite con aviso en
+  arquitecturas no x86; GRUB EFI soporta `x86_64-efi`, `i386-efi` y
+  `arm64-efi`; systemd-boot soporta `BOOTx64.EFI`, `BOOTIA32.EFI` y
+  `BOOTAA64.EFI`.
+- Perfil: campos archiso completos (`iso_file`, `packages`/`packages_file`,
+  `bootstrap_packages`, `kernel_params_<arch>`, `airootfs_image_*`,
+  `bootstrap_tarball_compression`, `file_permissions`, `bootmodes`,
+  `buildmodes`), extensiones Kavrion de repos/keyring/initramfs/finalizers/
+  overlays/hooks/firmas/Secure Boot/verity/persistencia y validación estricta.
+- Rootfs: `xpm` como único backend; `pacman.conf` se convierte a TOML
+  (incluidos `Include`), keyring nativo, repos oficiales/ALA/snapshot/offline,
+  caché compartida, checkpoints `run-once`, ownership rootless con fakeroot,
+  finalizers con alternativa `--root` o chroot en user namespace, overlays
+  Kavrion/Hyprland, `pkglist` y SBOM SPDX.
+- Imágenes: `squashfs` con `-repro-time`, `erofs` con `-T`/`-U`,
+  `ext4+squashfs` con seed determinista; SHA-256/SHA-512, GPG/CMS, dm-verity
+  (`*.verity`, `*.roothash`).
+- Arranque/ISO: `mkinitcpio-archiso` (validación de hooks), kernel/initramfs
+  prebuilt o `none`, KBI/initramfs Kavrion experimental (`--kavrion-live`),
+  memtest/microcódigo/shell UEFI, `loopback.cfg`, `grubenv` 1024 bytes,
+  `.uuid`, `.disk/info`, ESP FAT `--invariant`, ISO9660/Joliet/RockRidge,
+  El Torito BIOS/UEFI, GPT híbrido, fechas fijadas y verificación El Torito.
+- Firmas y reproducibilidad: claves externas GPG/CMS/PE (`sbsign`), shim
+  opcional, homedir temporal eliminado al finalizar, `SOURCE_DATE_EPOCH`
+  aplicado a imagen/FAT/ISO/tar; doble build bit-idéntico verificado.
+- Tests: suite local ampliada a más de 700 aserciones (perfil, config, modos,
+  imágenes, firmas, reproducibilidad, resume, rootless, KBI, aarch64,
+  `qemu-harness.sh` y `validate-static.sh`), sin CI remota ni root.
+- Límites vigentes: el live completo Kavrion requiere soporte de
+  squashfs/ISO9660/loop en el kernel; el arranque real de la ISO Arch completa
+  en QEMU/OVMF depende de mirrors/repo offline con los paquetes del perfil; las
+  claves públicas del repo Kavrion y la migración de `kernel-packaging/iso` a
+  `mkxiso` son trabajo fuera de este árbol.

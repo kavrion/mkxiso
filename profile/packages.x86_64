@@ -3,6 +3,8 @@
 base
 linux
 linux-firmware
+intel-ucode
+amd-ucode
 archlinux-keyring
 arch-install-scripts
 mkinitcpio
