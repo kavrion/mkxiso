@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 0022
+export LC_ALL=C.UTF-8
+export TZ=UTC
+
+APP_NAME="${0##*/}"
+SCRIPT_DIR="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+
+# shellcheck source=lib/common.sh
+source "$SCRIPT_DIR/lib/common.sh"
+# shellcheck source=lib/cli.sh
+source "$SCRIPT_DIR/lib/cli.sh"
+# shellcheck source=lib/profile.sh
+source "$SCRIPT_DIR/lib/profile.sh"
+# shellcheck source=lib/rootfs.sh
+source "$SCRIPT_DIR/lib/rootfs.sh"
+# shellcheck source=lib/boot.sh
+source "$SCRIPT_DIR/lib/boot.sh"
+# shellcheck source=lib/iso.sh
+source "$SCRIPT_DIR/lib/iso.sh"
+
+WORK_DIR=""
+OUT_DIR=""
+WORK_CREATED=0
+ISO_TMP_PATH=""
+ISO_NAME=""
+ISO_LABEL=""
+ISO_PUBLISHER=""
+ISO_APPLICATION=""
+ISO_VERSION=""
+INSTALL_DIR=""
+ARCH=""
+KERNEL_PARAMS=""
+XPM_CONF=""
+PROFILE_DIR=""
+KAVRION_REPO_DIR=""
+KAVRION_WORKSPACE=""
+KAVRION_XPM_BIN=""
+KAVRION_XPKG_BIN=""
+GRUB_SBAT="${GRUB_SBAT:-/usr/share/grub/sbat.csv}"
+XPM_SCRIPTLET_MODE="${XPM_SCRIPTLET_MODE:-auto}"
+NEED_EXTERNAL_UCODES=0
+
+on_err() {
+    local rc=$?
+    log_error "command failed (exit ${rc}): ${BASH_COMMAND}"
+}
+
+on_exit() {
+    local rc=$?
+    trap - EXIT INT TERM
+    if [[ -n "${ISO_TMP_PATH:-}" ]]; then
+        rm -f -- "$ISO_TMP_PATH" 2>/dev/null || true
+    fi
+    if (( ${WORK_CREATED:-0} )); then
+        if (( rc == 0 )); then
+            if (( ${REMOVE_WORK:-0} )); then
+                rm -rf -- "$WORK_DIR"
+                log_info "Removed working directory: $WORK_DIR"
+            fi
+        else
+            if (( ${REMOVE_WORK:-0} )); then
+                log_warn "Build failed; removing working directory (-r): $WORK_DIR"
+                rm -rf -- "$WORK_DIR"
+            else
+                log_warn "Build failed; working directory kept for inspection: $WORK_DIR"
+            fi
+        fi
+    fi
+    exit "$rc"
+}
+
+trap on_err ERR
+trap on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+show_config() {
+    log_info "configuration:"
+    log_info "  profile: ${PROFILE_DIR}"
+    log_info "  work dir: ${WORK_DIR}"
+    log_info "  out dir: ${OUT_DIR}"
+    log_info "  architecture: ${ARCH}"
+    log_info "  build date: $(date -u -d "@${SOURCE_DATE_EPOCH}" '+%Y-%m-%d %H:%M:%S UTC')"
+    log_info "  build modes: ${buildmodes[*]}"
+    log_info "  boot modes: ${bootmodes[*]}"
+    log_info "  install dir: ${INSTALL_DIR}"
+    log_info "  image type: ${airootfs_image_type}"
+    log_info "  packages: ${#PACKAGE_LIST[@]}"
+    log_info "  xpm config: ${XPM_CONF:-none}"
+    log_info "  kavrion overlay: ${kavrion_overlay} (repo: ${KAVRION_REPO_DIR:-none})"
+    log_info "  prebuilt root: ${CLI_PREBUILT_ROOT:-none}"
+    log_info "  initramfs override: ${CLI_INITRAMFS:-none}"
+    log_info "  kernel override: ${CLI_KERNEL:-none}"
+}
+
+main() {
+    parse_cli "$@"
+
+    PROFILE_DIR="$(realpath -e -- "$PROFILE_ARG" 2>/dev/null)" || die "profile directory does not exist: $PROFILE_ARG"
+    WORK_DIR="$(realpath -m -- "${OVERRIDE_WORK_DIR:-./work}")"
+    OUT_DIR="$(realpath -m -- "${OVERRIDE_OUT_DIR:-./out}")"
+
+    if [[ -z "${SOURCE_DATE_EPOCH:-}" ]]; then
+        if [[ -f "$WORK_DIR/build_date" ]]; then
+            SOURCE_DATE_EPOCH="$(tr -d '[:space:]' <"$WORK_DIR/build_date")"
+        else
+            SOURCE_DATE_EPOCH="$(date +%s)"
+        fi
+    fi
+    [[ "$SOURCE_DATE_EPOCH" =~ ^[0-9]+$ ]] || die "SOURCE_DATE_EPOCH must be a Unix timestamp: $SOURCE_DATE_EPOCH"
+    export SOURCE_DATE_EPOCH
+
+    load_profile "$PROFILE_DIR"
+
+    if [[ -n "${OVERRIDE_ISO_LABEL:-}" ]]; then iso_label="$OVERRIDE_ISO_LABEL"; fi
+    if [[ -n "${OVERRIDE_ISO_PUBLISHER:-}" ]]; then iso_publisher="$OVERRIDE_ISO_PUBLISHER"; fi
+    if [[ -n "${OVERRIDE_ISO_APPLICATION:-}" ]]; then iso_application="$OVERRIDE_ISO_APPLICATION"; fi
+    if [[ -n "${OVERRIDE_INSTALL_DIR:-}" ]]; then install_dir="$OVERRIDE_INSTALL_DIR"; fi
+    if (( ${#OVERRIDE_BUILDMODES[@]} > 0 )); then
+        buildmodes=("${OVERRIDE_BUILDMODES[@]}")
+    fi
+    if [[ -n "${OVERRIDE_XPM_CONF:-}" ]]; then
+        XPM_CONF="$(realpath -m -- "$OVERRIDE_XPM_CONF")"
+    else
+        XPM_CONF="$PROFILE_XPM_CONF"
+    fi
+    if [[ -n "${CLI_PREBUILT_ROOT:-}" ]]; then
+        CLI_PREBUILT_ROOT="$(realpath -e -- "$CLI_PREBUILT_ROOT" 2>/dev/null)" || die "prebuilt root directory does not exist: $CLI_PREBUILT_ROOT"
+    fi
+    if [[ -n "${CLI_INITRAMFS:-}" ]]; then
+        CLI_INITRAMFS="$(realpath -e -- "$CLI_INITRAMFS" 2>/dev/null)" || die "initramfs override does not exist: $CLI_INITRAMFS"
+    fi
+    if [[ -n "${CLI_KERNEL:-}" ]]; then
+        CLI_KERNEL="$(realpath -e -- "$CLI_KERNEL" 2>/dev/null)" || die "kernel override does not exist: $CLI_KERNEL"
+    fi
+    if (( CLI_NO_KAVRION )); then
+        kavrion_overlay="no"
+    fi
+
+    ISO_NAME="$iso_name"
+    ISO_LABEL="$iso_label"
+    ISO_PUBLISHER="$iso_publisher"
+    ISO_APPLICATION="$iso_application"
+    ISO_VERSION="$iso_version"
+    INSTALL_DIR="$install_dir"
+    ARCH="$arch"
+    KERNEL_PARAMS="$kernel_params"
+
+    SKIP_PACKAGES="$CLI_SKIP_PACKAGES"
+    if [[ -n "$CLI_PREBUILT_ROOT" ]]; then
+        SKIP_PACKAGES=1
+    fi
+    PACKAGES_REQUIRED=1
+    if (( SKIP_PACKAGES )); then
+        PACKAGES_REQUIRED=0
+    fi
+
+    validate_profile "$PACKAGES_REQUIRED"
+    load_profile_packages "$PACKAGES_REQUIRED"
+    validate_host_tools "$PACKAGES_REQUIRED"
+
+    prepare_work_dir
+    prepare_kavrion_repo
+    if [[ -f "$XPM_CONF" ]]; then
+        generate_xpm_conf
+    else
+        log_debug "No xpm configuration file; skipping generated build config"
+    fi
+    if (( VERBOSE > 0 )); then
+        show_config
+    fi
+
+    if [[ -n "$CLI_PREBUILT_ROOT" ]]; then
+        log_info "Using prebuilt live root: $CLI_PREBUILT_ROOT"
+        copy_prebuilt_root "$CLI_PREBUILT_ROOT"
+        stage_profile_overlay
+    else
+        stage_profile_overlay
+        if (( SKIP_PACKAGES )); then
+            log_info "Skipping package installation (--skip-packages)"
+        else
+            install_packages_xpm
+        fi
+    fi
+
+    apply_kavrion_overlay
+    apply_users_skel
+    apply_file_permissions
+    ensure_initramfs
+    write_pkglist
+    cleanup_rootfs
+    make_iso_metadata
+    copy_boot_to_iso
+    copy_extra_boot_artifacts
+    setup_bootmodes
+    build_squashfs
+    build_iso_image
+
+    log_info "Build complete"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi
