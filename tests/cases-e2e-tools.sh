@@ -201,6 +201,87 @@ EOF
     fi
 }
 
+
+
+test_e2e_kavrion_online_overlay() {
+    local fake
+    fake="$(make_fake_tools)"
+    local ws="$TMP_ROOT/fake-online-ws"
+    mkdir -p "$ws/repos/kernel-packaging/scripts/bin" "$ws/repos/kernel-packaging/scripts/config" \
+        "$ws/repos/kernel-packaging/installer" "$ws/repos/kernel-packaging/policy" \
+        "$ws/repos/kernel-packaging/initramfs"
+    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/kernel-packaging/scripts/bin/x"
+    chmod +x "$ws/repos/kernel-packaging/scripts/bin/x"
+    printf 'sample\n' >"$ws/repos/kernel-packaging/scripts/config/sample.conf"
+    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/kernel-packaging/installer/install.sh"
+    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/kernel-packaging/installer/xinstall"
+    chmod +x "$ws/repos/kernel-packaging/installer/install.sh" "$ws/repos/kernel-packaging/installer/xinstall"
+    printf 'name = "kavrion-kernel-policy"\n' >"$ws/repos/kernel-packaging/policy/policy.toml"
+    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/kernel-packaging/initramfs/build.sh"
+    chmod +x "$ws/repos/kernel-packaging/initramfs/build.sh"
+    cat >"$ws/repos/kernel-packaging/installer/kavrion-autoinstall.service" <<'EOF'
+[Unit]
+Description=Fake autoinstall
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/xinstall
+EOF
+    local kefi="$TMP_ROOT/online-kernel.efi"
+    printf 'MZ fake kavrion kernel\n' >"$kefi"
+    local initrd="$TMP_ROOT/online-initramfs.cpio"
+    printf '070701fakecpio' >"$initrd"
+    local prof="$TMP_ROOT/online-prof"
+    make_profile_copy "$prof" >/dev/null
+    sed -i "s/^bootmodes=.*/bootmodes=('uefi.systemd-boot')/" "$prof/profiledef.sh"
+    local work="$TMP_ROOT/online-work" out="$TMP_ROOT/online-out"
+    local work2="$TMP_ROOT/online-work2" out2="$TMP_ROOT/online-out2"
+    local log="$TMP_ROOT/online.log"
+    if ! SOURCE_DATE_EPOCH=$EPOCH KAVRION_WORKSPACE="$ws" XPM_BIN="$fake/xpm" \
+        XPKG_BIN="$fake/xpkg" XPM_AUR_BIN="$fake/xpm" \
+        KAVRION_KERNEL_EFI="$kefi" KAVRION_ONLINE_KERNEL_EFI="$kefi" \
+        KAVRION_ONLINE_INITRAMFS="$initrd" KAVRION_ONLINE_VERSION="0.1.0" \
+        "$MKXISO" --prebuilt-root "$SYNTH_ROOT" -w "$work" -o "$out" "$prof" >"$log" 2>&1; then
+        fail "e2e online Kavrion overlay build" "$(tail -n 6 "$log" | tr '\n' ' ')"
+        return 0
+    fi
+    pass "e2e online Kavrion overlay build"
+    local target="$work/x86_64/airootfs"
+    assert_cmd_ok "online overlay installs xpm binary" test -x "$target/usr/bin/xpm"
+    assert_cmd_ok "online overlay installs xpkg binary" test -x "$target/usr/bin/xpkg"
+    assert_cmd_ok "online overlay installs xpm-aur binary" test -x "$target/usr/bin/xpm-aur"
+    assert_symlink "online overlay x symlink" "$target/usr/bin/x" "/usr/share/kavrion/scripts/bin/x"
+    assert_symlink "online overlay xinstall symlink" "$target/usr/bin/xinstall" "/usr/share/kavrion/installer/xinstall"
+    assert_file_exists "online overlay scripts copied" "$target/usr/share/kavrion/scripts/bin/x"
+    assert_file_exists "online overlay installer copied" "$target/usr/share/kavrion/installer/install.sh"
+    assert_file_exists "online overlay x config copied" "$target/usr/share/x/config/sample.conf"
+    assert_file_exists "online overlay kernel efi copied" "$target/usr/share/kavrion/kernel/0.1.0-kavrion/kernel.efi"
+    assert_file_exists "online overlay initramfs copied" "$target/usr/share/kavrion/kernel/0.1.0-kavrion/initramfs.cpio"
+    assert_symlink "online overlay kernel current symlink" "$target/usr/share/kavrion/kernel/current" "0.1.0-kavrion"
+    assert_file_exists "online overlay policy copied" "$target/usr/share/kavrion/kernel-policy/policy.toml"
+    assert_path_absent "online overlay has no local Kavrion repo" "$target/root/kavrion/repo"
+    local liveconf="$target/etc/xpm.conf"
+    assert_file_contains "online live xpm.conf keeps core mirror" "$liveconf" 'name = "core"'
+    assert_file_not_contains "online live xpm.conf has no local kavrion repo" "$liveconf" 'file:///root/kavrion/repo'
+    assert_file_exists "online overlay autoinstall unit" "$target/etc/systemd/system/kavrion-autoinstall.service"
+    assert_file_contains "online overlay build-info flag" \
+        "$out/kavrion-2023.11.14-x86_64.build.json" '"kavrion_overlay": true'
+    assert_file_contains "online overlay build-info not kavrion-live" \
+        "$out/kavrion-2023.11.14-x86_64.build.json" '"kavrion_live": false'
+
+    if ! SOURCE_DATE_EPOCH=$EPOCH KAVRION_WORKSPACE="$ws" XPM_BIN="$fake/xpm" \
+        XPKG_BIN="$fake/xpkg" XPM_AUR_BIN="$fake/xpm" \
+        KAVRION_KERNEL_EFI="$kefi" KAVRION_ONLINE_KERNEL_EFI="$kefi" \
+        KAVRION_ONLINE_INITRAMFS="$initrd" KAVRION_ONLINE_VERSION="0.1.0" \
+        "$MKXISO" --prebuilt-root "$SYNTH_ROOT" -w "$work2" -o "$out2" "$prof" \
+        >"$TMP_ROOT/online2.log" 2>&1; then
+        fail "e2e online Kavrion overlay double build" "$(tail -n 4 "$TMP_ROOT/online2.log" | tr '\n' ' ')"
+    elif cmp -s "$out/kavrion-2023.11.14-x86_64.iso" "$out2/kavrion-2023.11.14-x86_64.iso"; then
+        pass "online overlay double build is bit-identical"
+    else
+        fail "online overlay double build is bit-identical" "ISO hashes differ"
+    fi
+}
+
 test_e2e_gpg_signing() {
     if ! setup_signing_material; then
         skip "e2e GPG signing" "gpg key generation failed"

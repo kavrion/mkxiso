@@ -5,7 +5,7 @@ usage() {
     cat <<EOF
 usage: ${APP_NAME} [options] <profile_dir>
 
-Build Kavrion / X Linux live media from an archiso-compatible profile using
+Build X (Kavrion) live media from an archiso-compatible profile using
 xpm/xpkg repositories instead of pacman/pacstrap.
 
 standard options:

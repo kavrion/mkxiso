@@ -50,6 +50,7 @@ test_e2e_kavrion_live
 printf '== end-to-end xpm/overlay/signing ==\n'
 test_e2e_fake_xpm_live_and_bootstrap
 test_e2e_kavrion_overlay
+test_e2e_kavrion_online_overlay
 test_e2e_gpg_signing
 test_e2e_pe_secure_boot
 printf '== harness and static validator ==\n'

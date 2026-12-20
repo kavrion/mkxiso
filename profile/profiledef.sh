@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034
-# Kavrion / X Linux live installer profile (archiso-compatible schema).
+# X (Kavrion) live installer profile (archiso-compatible schema).
 
 iso_name="kavrion"
 iso_label="KAVRION_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
-iso_publisher="Kavrion - X - Xscriptor <https://xscriptor.io/x>"
-iso_application="Kavrion / X Linux Live Installer"
+iso_publisher="X - Xscriptor <https://xscriptor.io/x>"
+iso_application="X Live Installer (Kavrion kernel)"
 iso_version="$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
 iso_file="%ISO_NAME%-%ISO_VERSION%-%ARCH%.iso"
 install_dir="arch"
@@ -15,7 +15,7 @@ bootmodes=('bios.syslinux' 'uefi.grub')
 xpm_conf="xpm.conf"
 airootfs_image_type="squashfs"
 airootfs_image_tool_options=('-comp' 'xz' '-Xbcj' 'x86' '-b' '1M' '-Xdict-size' '1M')
-bootstrap_tarball_compression=('zstd' '-c' '-T0' '--auto-threads=logical' '--long' '-19')
+bootstrap_tarball_compression=('zstd' '-c' '-T1' '--long' '-19')
 file_permissions=(
   ["/etc/shadow"]="0:0:400"
   ["/root"]="0:0:750"
@@ -60,5 +60,5 @@ sbom="yes"
 ext4_image_size="32G"
 netboot_server="http://192.168.0.1"
 kavrion_overlay="online"
-kernel_params_x86_64="systemd.firstboot=off console=ttyS0"
-kernel_params_aarch64="systemd.firstboot=off"
+kernel_params_x86_64="systemd.firstboot=off console=ttyS0 quiet"
+kernel_params_aarch64="systemd.firstboot=off quiet"

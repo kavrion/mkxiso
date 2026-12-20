@@ -1,7 +1,7 @@
 # mkxiso — Especificación técnica
 
 Versión: 0.1 (diseño canónico para implementación).
-Alcance: constructor propio de medios ISO de X Linux / Kavrion. No es un
+Alcance: constructor propio de medios ISO de X (kernel Kavrion). No es un
 wrapper de `mkarchiso`: define su propio pipeline, usa `xpm`/`xpkg` como
 backend de paquetes y no depende de `pacman`/`pacstrap`/`mkarchiso` en tiempo
 de ejecución.
@@ -31,8 +31,9 @@ la fase lo permita (con limitaciones explícitas y detección previa).
 
 ### 1.2 Objetivos funcionales iniciales
 
-- Sustituir `mkarchiso` en el flujo de `repos/kernel-packaging/iso` y en
-  perfiles equivalentes de X Linux.
+- Sustituir `mkarchiso` en los perfiles de X (kernel Kavrion) (oficiales en
+  `mkxiso/profile` y `mkxiso/profile-full`; `repos/kernel-packaging/iso`
+  legado).
 - Aceptar las opciones CLI y los campos de perfil de archiso donde tenga
   sentido, con extensiones explícitas para Kavrion/`xpm`/imagen offline.
 - Construir ISO con:
@@ -123,6 +124,7 @@ aplique.
 ```text
 <work_dir>/
 ├── build_date                     # epoch usado como SOURCE_DATE_EPOCH
+├── xpm-cache/                     # caché compartida de xpm (--cache-dir/MKXISO_CACHE_DIR)
 ├── package.conf                   # config efectiva de paquetes (TOML)
 ├── pacman.conf                    # o config derivada en sintaxis pacman (basename obligatorio)
 ├── gnupg/                         # keyring de build (público; nunca claves privadas)
@@ -204,7 +206,7 @@ Opciones compatibles con `mkarchiso 92`:
 | `-g` | `<gpg_key>` | clave PGP para firmar rootfs | perfil/vacío |
 | `-G` | `<mbox>` | remitente PGP | perfil/vacío |
 | `-h` | | ayuda | |
-| `-m` | `[mode ..]` | buildmodes; MVP solo acepta `iso` (error claro para otros) | perfil; default `iso` |
+| `-m` | `[mode ..]` | buildmodes; `iso`, `netboot`, `bootstrap` y `bootstrap+iso` (combinables) | perfil; default `iso` |
 | `-o` | `<out_dir>` | salida | `./out` |
 | `-p` | `[package ..]` | paquetes extra (se añaden a la lista) | vacío |
 | `-r` | | borrar `work_dir` al terminar correctamente | desactivado |
@@ -215,26 +217,50 @@ Extensiones `mkxiso` (prefijo largo, no colisionan con archiso):
 
 | Opción | Valores | Efecto |
 |---|---|---|
-| `--root-mode` | `auto` (default), `root`, `fakeroot`, `userns`, `none` | estrategia de privilegios; ver §8 |
-| `--scriptlet-mode` | `skip` (default), `auto`, `require` | política de `.INSTALL` en `xpm` |
+| `--root-mode` | `auto` (default), `root`, `fakeroot`, `userns`, `none`, `strict` | estrategia de privilegios; ver §8 |
+| `--scriptlet-mode` | `skip` (default), `auto`, `require` | política de `.INSTALL` en `xpm` (prioridad CLI > `MKXISO_SCRIPTLET_MODE` > `XPM_SCRIPTLET_MODE` > perfil) |
 | `--alpm-hooks` / `--no-alpm-hooks` | booleano | ejecutar hooks ALPM; default `--no-alpm-hooks` |
-| `--initramfs-mode` | `auto` (default), `mkinitcpio-archiso`, `prebuilt`, `none` | estrategia de initramfs live |
-| `--live-kernel` | `arch` (default), `kavrion` (solo si soportado) | proveedor del kernel live |
-| `--dry-run` | | valida perfil/host y muestra el plan sin escribir |
+| `--initramfs-mode` | `auto` (default), `archiso-mkinitcpio`, `prebuilt`, `none` | estrategia de initramfs live |
+| `--live-kernel` | `arch` (default), `kavrion` (experimental con `--kavrion-live`, UEFI-only) | proveedor del kernel live |
+| `--kavrion-live` | | adaptador experimental UEFI-only que añade entrada KBI Kavrion; `--kavrion-kernel-efi` y `--kavrion-initramfs` aportan assets |
+| `--dry-run` / `--plan` | | valida perfil/host y muestra el plan sin escribir |
 | `--check` | | valida herramientas/perfil y sale 0/1 |
+| `--resume` | | reutiliza un `work_dir` coherente y salta etapas completadas |
+| `--allow-rootless` | | permite build degradado sin root/chroot |
 | `--keep-work` | | no borrar `work_dir` aunque se pase `-r` |
 | `--offline` | | falla si se necesita red (repos `file://` únicamente) |
+| `--offline-repo` | `<dir>` | sustituye repos remotos por un repo Arch local `file://` |
+| `--ala` / `--snapshot` | `YYYY/MM/DD` | snapshot del Arch Linux Archive |
+| `--mirror` / `--repo` | `URL` / `NAME=URL` | mirror Arch y repositorio extra |
+| `--arch` | `x86_64` \| `aarch64` | arquitectura de salida |
 | `--xpm-bin` | `<path>` | binario `xpm` |
-| `--xpkg-bin` | `<path>` | binario `xpkg` (solo validación/consulta) |
+| `--xpkg-bin` | `<path>` | binario `xpkg` |
+| `--cache-dir` | `<dir>` | caché compartida de xpm (default `<work>/xpm-cache`) |
+| `--kavrion-repo` / `--build-kavrion` / `--no-kavrion` | | repo Kavrion local o desactivar overlay |
+| `--prebuilt-root` / `--rootfs-dir` / `--skip-packages` / `--kernel` / `--initramfs` | `<path>` / booleano | root o assets preconstruidos, o saltar `xpm` |
+| `--gpg-homedir` / `--sign-gpg` / `--gpg-sender` | `<path>` / `<key>` / `<mbox>` | homedir y firma GPG externa |
+| `--verity` | | árbol dm-verity y root hash |
+| `--secure-boot`, `--sign-pe-cert`, `--sign-pe-key`, `--shim-efi` | | firma PE/shim opcional |
+| `--sign-gpg`, `--sign-rootfs`/`--no-sign-rootfs`, `--sign-iso`/`--no-sign-iso`, `--cms-cert`/`--cms-key`/`--cms-ca` | | firmas GPG/CMS externas |
+| `--persistence-label` / `--ext4-size` / `--no-sbom` | | persistencia, tamaño ext4 y SBOM |
 | `--source-date-epoch` | `<epoch>` | fija `SOURCE_DATE_EPOCH` explícito |
 | `--no-checksums` | | omite `.sha256` (no recomendado) |
 | `--version` | | imprime versión de `mkxiso` |
 
+La lista completa de opciones y valores está en `README.md`.
+
 Variables de entorno: `SOURCE_DATE_EPOCH` (como archiso), `MKXISO_XPM_BIN`,
-`MKXISO_XPKG_BIN`, `MKXISO_LOG`, `MKXISO_ROOT_MODE`, `MKXISO_OFFLINE`.
-`SOURCE_DATE_EPOCH` explícito por CLI tiene prioridad sobre entorno; si existe
-`work_dir/build_date` y no se pasó epoch explícito, se reutiliza (compatibilidad
-archiso). El perfil se evalúa DESPUÉS de fijar `SOURCE_DATE_EPOCH`.
+`XPM_BIN`, `MKXISO_XPKG_BIN`, `XPKG_BIN`, `XPM_AUR_BIN`,
+`MKXISO_SCRIPTLET_MODE` (principal) y `XPM_SCRIPTLET_MODE` (fallback),
+`MKXISO_LOG`, `MKXISO_ROOT_MODE`, `MKXISO_OFFLINE`, `MKXISO_CACHE_DIR`,
+`KAVRION_WORKSPACE`, `KAVRION_REPO_OUT`, `KAVRION_REPO_PATH`,
+`KAVRION_KERNEL_EFI`/`KAVRION_ONLINE_KERNEL_EFI`,
+`KAVRION_ONLINE_INITRAMFS`/`KAVRION_INITRAMFS`, `GRUB_SBAT`, `GRUB_LIB_DIR`.
+Precedencia de `SOURCE_DATE_EPOCH`: CLI `--source-date-epoch` > entorno
+`SOURCE_DATE_EPOCH` > `work_dir/build_date` > `<perfil>/source-date-epoch` >
+hora actual. El perfil se evalúa DESPUÉS de fijar `SOURCE_DATE_EPOCH`.
+La caché de xpm se resuelve como `--cache-dir` > `MKXISO_CACHE_DIR` >
+`<work>/xpm-cache`.
 
 ### 3.2 Códigos de salida
 
@@ -274,7 +300,7 @@ descrita en `RESEARCH.md` §1.3–1.6. Además:
 - Acepta `packages_file` como alias de `packages` (con warning de
   deprecación). Precedencia: `packages` explícito > `packages_file` >
   `packages.${arch}` > `packages`. Debe quedar al menos un paquete.
-- `arch` por defecto `uname -m`; el MVP solo garantiza `x86_64`.
+- `arch` por defecto `uname -m`; se soportan `x86_64` y `aarch64`.
 - `bootmodes`: `bios.syslinux`, `uefi.grub`, `uefi.systemd-boot`; no se
   permiten `uefi.grub` y `uefi.systemd-boot` juntos. Los aliases deprecados se
   remapean con warning (o se rechazan si se prefiere strict; recomendado
@@ -318,12 +344,16 @@ archiso). Todas son opcionales.
 | `local_repo_names` | array de strings | derivados del nombre del `.db` | Nombres de repositorios locales; si falta, se infiere el primer `*.db` del directorio (excluyendo `*.files*`). |
 | `package_siglevel` | `required|optional|never` | `required` | `sig_level` global/por repo derivado; para repos locales sin firma usar `never` explícito. |
 | `package_database_siglevel` | `required|optional|never` | `optional` | `database_sig_level` de Arch/remotos. |
+| `local_repo_sig_level`, `local_repo_database_sig_level`, `kavrion_repo_sig_level`, `kavrion_repo_database_sig_level` | siglevel | heredado | Siglevels por origen. |
+| `kavrion_overlay` | `yes|no|online` | `yes` | Overlay Kavrion local o directo `online` (kernel/scripts/binarios sin repo local). |
+| `kavrion_live_kernel`, `kavrion_live_initramfs` | path | vacío | KBI/EFI (`kernel.efi`) e `initramfs.cpio` del adaptador experimental `--kavrion-live` (UEFI-only). |
+| `arch_repositories`, `arch_mirror`, `arch_mirrors`, `ala_date` | string/bool/lista | vacío | Repos Arch oficiales, mirror simple/lista y snapshot ALA `YYYY/MM/DD`. |
 | `xpm_gpg_dir` | path | `<rootfs>/etc/xpm/gnupg` | Directorio del keyring nativo en el rootfs; también se usa para el keyring de build si se prepara. |
 | `keyring_keys` | array de rutas | vacío | Claves públicas ASCII/binary adicionales a importar en el keyring nativo (por ejemplo `x-repo.pub`). Nunca claves privadas. |
 | `keyring_packages` | array de paquetes | vacío | Paquetes que aportan `/usr/share/pacman/keyrings/archlinux.gpg` (normalmente `archlinux-keyring`); se importan al keyring nativo si están presentes en el rootfs. |
 | `keyring_trust_x` | bool | `0` | Si `1`, marca el fingerprint de la primera clave de `keyring_keys` como trusted (`ownertrust 6`), como `x-repo-key`. |
 | `initramfs_mode` | `archiso-mkinitcpio|prebuilt|none` | `archiso-mkinitcpio` | Estrategia de initramfs live. |
-| `live_kernel_package` | string | `linux` | Paquete que aporta el kernel live (debe aportar `/usr/lib/modules/<kver>/vmlinuz` y `pkgbase`). |
+| `live_kernel_package` | string | `linux` | Paquete que aporta el kernel live (debe aportar `/usr/lib/modules/<kver>/vmlinuz` y `pkgbase`); `kavrion-kernel` solo con `--kavrion-live` (adaptador experimental UEFI-only). |
 | `live_kernel_pkgbase` | string | `linux` | `pkgbase` esperado (`/usr/lib/modules/*/pkgbase`). |
 | `live_kernel_image` | path relativo | `/boot/vmlinuz-<pkgbase>` | Kernel a copiar al ISO/ESP tras `mkinitcpio`. |
 | `live_initramfs_image` | path relativo | `/boot/initramfs-<pkgbase>.img` | Initramfs generado a copiar. |
@@ -358,9 +388,10 @@ Reglas de validación de extensiones:
 - `initramfs_mode=archiso-mkinitcpio` exige que el rootfs contenga
   `mkinitcpio`, hooks `archiso*` y la configuración `live_initramfs_config`.
   Si falta, error con diagnóstico (ver §7.4).
-- `live_kernel_package` no puede ser `kavrion-kernel` si el kernel no declara
-  soporte squashfs/ISO9660/loop; el modo `kavrion` falla explícitamente en el
-  MVP.
+- `live_kernel_package=kavrion-kernel` requiere `--kavrion-live` (adaptador
+  experimental UEFI-only que añade KBI+initramfs y entrada de arranque); el live
+  Kavrion completo (ISO9660/SquashFS/loop + initramfs live + KBI UEFI) es el
+  próximo hito y no se presenta como completo en el MVP.
 
 ### 4.3 Perfil mínimo válido
 
@@ -392,7 +423,8 @@ bios.syslinux; `systemd` provee `systemd-boot`).
 - Todas las transacciones usan `xpm` con un `--config` propio generado en
   `work_dir/` (`package.conf` en TOML o `pacman.conf` en sintaxis pacman),
   `--root <rootfs>`, `--dbpath <rootfs>/var/lib/xpm`,
-  `--cachedir <work_dir>/cache/xpm`, `--no-confirm`, `--no-color`,
+  `--cachedir <work>/xpm-cache` (o `--cache-dir`/`MKXISO_CACHE_DIR`),
+  `--no-confirm`, `--no-color`,
   `--no-shell-integration`, `--no-alpm-hooks` (por defecto) y la política de
   scriptlets del perfil (default `skip`).
 - El rootfs destino debe tener los directorios esperados antes de instalar
@@ -506,7 +538,8 @@ presente. En el staging live el perfil puede definir `XPM_KAVRION=0` o la
 política puede bloquear `linux` (necesario para el live Arch); el perfil live
 debe declarar el entorno adecuado. `mkxiso` no debe exportar `XPM_KAVRION=1`
 implícitamente; pasará `XPM_KAVRION=0` para el live Arch salvo que el perfil
-declare `live_kernel_package=kavrion-kernel` (futuro).
+declare `live_kernel_package=kavrion-kernel` con `--kavrion-live` (adaptador
+experimental UEFI-only).
 
 ---
 
@@ -537,8 +570,9 @@ estructurado con inicio/fin/duración.
 ### S1 — Carga y validación de perfil
 
 - `source profiledef.sh` en un shell controlado (ver §11); aplicar defaults.
-- Fijar `SOURCE_DATE_EPOCH` (CLI > `work_dir/build_date` > entorno > ahora) y
-  exportarlo; crear `work_dir/build_date` si no existe.
+- Fijar `SOURCE_DATE_EPOCH` (CLI > entorno `SOURCE_DATE_EPOCH` >
+  `work_dir/build_date` > `<perfil>/source-date-epoch` > ahora) y exportarlo;
+  crear `work_dir/build_date` si no existe.
 - Cargar `packages`/`bootstrap_packages`, validar líneas y al menos un
   paquete; normalizar rutas; comprobar `install_dir` (`^[a-z0-9]+$`, <=30).
 - Validar bootmodes, reglas mutuamente excluyentes, existencia de directorios y
@@ -551,8 +585,8 @@ estructurado con inicio/fin/duración.
 
 ### S2 — Preparación de entorno y workdir
 
-- Crear `work_dir`, `work_dir/logs`, `work_dir/cache/xpm`, `run-once`, `iso`,
-  `<arch>/airootfs`.
+- Crear `work_dir`, `work_dir/logs`, `work_dir/xpm-cache` (o el directorio de
+  `--cache-dir`/`MKXISO_CACHE_DIR`), `run-once`, `iso`, `<arch>/airootfs`.
 - Escribir `work_dir/package.conf` o `work_dir/pacman.conf` (§5.2), permisos
   `0644`.
 - Preparar keyring de build/rootfs según §5.3.
@@ -732,14 +766,19 @@ Estrategias:
   y no se usa initramfs generado (por ejemplo pruebas de estructura ISO). No
   es un modo para medio arrancable; `mkxiso` avisa y no garantiza arranque.
 
-#### 8.4 Futuro `kavrion`
+#### 8.4 Modo `kavrion`: adaptador experimental y próximo hito
 
-- Requiere kernel con squashfs/ISO9660/loop y un initramfs live que entienda
-  `archisobasedir`/`archisosearchuuid`/overlay; el adaptador `initramfs_mode`
-  podrá añadir `kavrion-live` cuando exista. `live_kernel_package` no puede
-  ser `kavrion-kernel` en el MVP (validación explícita). El target instalado
-  sigue siendo responsabilidad del instalador (KBI + initramfs oficial), no
-  del initramfs live de la ISO.
+- `--kavrion-live` es un adaptador experimental UEFI-only: valida y coloca el
+  KBI/EFI Kavrion (`kernel.efi`) y su `initramfs.cpio` en el medio y añade una
+  entrada de arranque UEFI (GRUB/systemd-boot). `--live-kernel kavrion` y
+  `live_kernel_package=kavrion-kernel` requieren `--kavrion-live` y se rechazan
+  sin él (validación explícita).
+- El live Kavrion completo es el próximo hito y requiere soporte en el kernel
+  de ISO9660/SquashFS/loop, un initramfs live que entienda
+  `archisobasedir`/`archisosearchuuid`/overlay y soporte KBI UEFI; hasta
+  entonces el live usa el kernel Arch `linux` + `mkinitcpio-archiso` oculto con
+  `quiet`. El target instalado sigue siendo responsabilidad del instalador (KBI
+  + initramfs oficial), no del initramfs live de la ISO.
 
 ### S9 — Boot payloads y bootmodes
 
@@ -901,9 +940,10 @@ Antes de empaquetar la imagen rootfs:
     si el ownership ya es correcto, pero mantenerlo garantiza reproducibilidad
     de ownership).
   - Opciones de reproducibilidad recomendadas/requeridas: añadir
-    `-repro-time <SOURCE_DATE_EPOCH>` (o `-repro` si los mtimes del staging
-    son deterministas) y `-mkfs-time <epoch>`; si el perfil pasa opciones
-    conflictivas, documentar y respetar la última/precedencia definida
+    `-mkfs-time <SOURCE_DATE_EPOCH>` y `-inode-time <SOURCE_DATE_EPOCH>`
+    (fallback `-repro-time <SOURCE_DATE_EPOCH>` si la versión de mksquashfs no
+    soporta las anteriores); si el perfil pasa opciones conflictivas,
+    documentar y respetar la última/precedencia definida
     (`airootfs_image_tool_options` + flags mkxiso añadidos al final).
   - Para payloads ya comprimidos (estilo `x-full`), aplicar
     `-action uncompressed@subpathname(<path>)` por cada
@@ -1047,7 +1087,7 @@ Antes de construir, `mkxiso` debe probar y reportar:
 
 ### 8.3 Paquetes mínimos del live (orientativos)
 
-El perfil decide; para un live Arch mínimo con instalador Kavrion/X Linux:
+El perfil decide; para un live Arch mínimo con instalador de X (Kavrion):
 
 - Núcleo live Arch: `base`, `linux`, `linux-firmware`, `systemd`,
   `mkinitcpio`, `mkinitcpio-archiso`, `mkinitcpio-nfs-utils` (si PXE),
@@ -1083,13 +1123,14 @@ El perfil decide; para un live Arch mínimo con instalador Kavrion/X Linux:
   - `build_date` y `iso_uuid` (`%F-%H-%M-%S-00` UTC);
   - `clock-epoch` y `version`/etiquetas del perfil;
   - `hash_seed` ext4 (`uuidgen --sha1 --namespace ... --name "$epoch ext4 hash seed"`);
-  - `mksquashfs -repro-time`/`-mkfs-time` (o `-repro`), `mkfs.fat --invariant`
-    (si se habilita), y variables de entorno de xorriso/GRUB cuando aplique.
+  - `mksquashfs -mkfs-time`/`-inode-time` (fallback `-repro-time` o `-repro`),
+    `mkfs.fat --invariant` (si se habilita), y variables de entorno de
+    xorriso/GRUB cuando aplique.
 - Ordenación determinista de listas de paquetes/archivos y de argumentos;
   `LC_ALL=C.UTF-8`, `umask 0022`.
 - `mksquashfs`: usar `-all-root`, `-noappend`, compresión y opciones del perfil;
   evitar incluir `work_dir`/`out_dir`/rutas del host; limpiar mtimes
-  inconsistentes o fijar `-repro-time`.
+  inconsistentes o fijar `-mkfs-time`/`-inode-time` (fallback `-repro-time`).
 - `efiboot.img`: usar `mkfs.fat --invariant` y `-i <hex-volid>` derivado del
   epoch si se busca hash repetible; documentar que esto difiere de archiso 92
   (que no lo hace) y validar que el firmware arranca.
@@ -1249,10 +1290,14 @@ Detalles de harness:
 
 ## 12. Compatibilidad, migración y límites
 
-### 12.1 Perfil actual de `repos/kernel-packaging/iso`
+### 12.1 Perfiles: oficiales en `mkxiso` y legado en `repos/kernel-packaging/iso`
 
-Para que el perfil actual sea construible con `mkxiso` (o archiso) hay que
-corregir en el perfil (fuera del alcance de `mkxiso/docs`):
+Los perfiles oficiales viven en `mkxiso/profile/` (online,
+`kavrion_overlay="online"`) y `mkxiso/profile-full/` (full Hyprland), con
+branding X + Kavrion, keyring, autoinstalación y shell fallback. El perfil
+`repos/kernel-packaging/iso` es legado y se conserva como referencia histórica;
+para que fuese construible con `mkxiso` (o archiso) habría que corregir en él
+(fuera del alcance de `mkxiso/docs`):
 
 1. Añadir `airootfs/etc/mkinitcpio.conf.d/archiso.conf` con
    `HOOKS=(base udev microcode modconf memdisk archiso archiso_loop_mnt
@@ -1291,8 +1336,9 @@ corregir en el perfil (fuera del alcance de `mkxiso/docs`):
 8. Añadir una estrategia de repos Arch offline para tests deterministas
    (`KAVRION_ARCH_REPO_URL`/repo local) o aceptar que el live/instalador
    requieren red.
-9. Para el live Kavrion futuro: añadir soporte kernel squashfs/ISO9660/loop y
-   un `initramfs_mode=kavrion-live` (fuera del MVP).
+9. Próximo hito live Kavrion completo: añadir soporte kernel
+   ISO9660/SquashFS/loop, initramfs live y KBI UEFI; `--kavrion-live` cubre
+   solo el adaptador experimental UEFI-only actual.
 
 ### 12.2 Diferencias explícitas respecto a archiso 92
 
@@ -1305,20 +1351,26 @@ corregir en el perfil (fuera del alcance de `mkxiso/docs`):
 - `mksquashfs` usa `-all-root` y opciones de reproducibilidad por defecto;
   `mkfs.fat` puede usar `--invariant`/`-i`.
 - `packages_file` se acepta como alias.
-- No se implementan en MVP: firma Secure Boot, stubble aarch64, multiarch
-  completa, `customize_airootfs.sh` como vía recomendada, `erofs` sin
-  herramienta.
+- La firma PE (`--secure-boot`, `--sign-pe-*`), el shim (`--shim-efi`) y
+  `--disable-shim-lock` están implementados como opciones con claves externas;
+  quedan pendientes las claves de producción y la validación en hardware
+  Secure Boot real.
+- No se implementan en MVP: stubble aarch64, multiarch completa,
+  `customize_airootfs.sh` como vía recomendada, `erofs` sin herramienta.
 
 ### 12.3 Criterios de aceptación del MVP (resumen)
 
 - `mkxiso -w work -o out <profile>` produce una ISO arrancable en OVMF (UEFI
   GRUB o systemd-boot) y SeaBIOS (syslinux) con el kernel live Arch y rootfs
-  squashfs.
+  squashfs; los perfiles oficiales son `mkxiso/profile` (online) y
+  `mkxiso/profile-full` (Hyprland), mientras `repos/kernel-packaging/iso` es
+  legado.
 - El live monta `/run/archiso/bootmnt` y llega a login root; `xpm`, `xinstall`
   y helpers están presentes.
-- El perfil `repo/kernel-packaging/iso` corregido (gaps §12.1) ejecuta
+- Los perfiles oficiales (`mkxiso/profile` y `mkxiso/profile-full`) ejecutan
   autoinstall con `cidata` en QEMU/OVMF y el disco instalado arranca hasta
-  `Multi-User System` con `systemd-boot` + KBI Kavrion.
+  `Multi-User System` con `systemd-boot` + KBI Kavrion; el perfil legado
+  `repos/kernel-packaging/iso` queda como referencia histórica.
 - `mkxiso --dry-run` y `mkxiso --check` detectan perfiles incompletos antes de
   construir (por ejemplo falta `archiso.conf` o `syslinux/`).
 - Build repetible con `SOURCE_DATE_EPOCH` fijo (hash estable o diferencias
@@ -1330,7 +1382,7 @@ corregir en el perfil (fuera del alcance de `mkxiso/docs`):
 
 ---
 
-## 13. Estado implementado (2026-12-19)
+## 13. Estado implementado (2026-12-20)
 
 Esta especificación se mantiene como contrato de diseño; el estado real del
 código y de la validación local está documentado en `README.md`. Resumen de
@@ -1353,9 +1405,9 @@ cambios respecto al MVP descrito arriba:
   caché compartida, checkpoints `run-once`, ownership rootless con fakeroot,
   finalizers con alternativa `--root` o chroot en user namespace, overlays
   Kavrion/Hyprland, `pkglist` y SBOM SPDX.
-- Imágenes: `squashfs` con `-repro-time`, `erofs` con `-T`/`-U`,
-  `ext4+squashfs` con seed determinista; SHA-256/SHA-512, GPG/CMS, dm-verity
-  (`*.verity`, `*.roothash`).
+- Imágenes: `squashfs` con `-mkfs-time`/`-inode-time` (fallback `-repro-time`),
+  `erofs` con `-T`/`-U`, `ext4+squashfs` con seed determinista;
+  SHA-256/SHA-512, GPG/CMS, dm-verity (`*.verity`, `*.roothash`).
 - Arranque/ISO: `mkinitcpio-archiso` (validación de hooks), kernel/initramfs
   prebuilt o `none`, KBI/initramfs Kavrion experimental (`--kavrion-live`),
   memtest/microcódigo/shell UEFI, `loopback.cfg`, `grubenv` 1024 bytes,
@@ -1364,11 +1416,20 @@ cambios respecto al MVP descrito arriba:
 - Firmas y reproducibilidad: claves externas GPG/CMS/PE (`sbsign`), shim
   opcional, homedir temporal eliminado al finalizar, `SOURCE_DATE_EPOCH`
   aplicado a imagen/FAT/ISO/tar; doble build bit-idéntico verificado.
-- Tests: suite local ampliada a más de 700 aserciones (perfil, config, modos,
-  imágenes, firmas, reproducibilidad, resume, rootless, KBI, aarch64,
-  `qemu-harness.sh` y `validate-static.sh`), sin CI remota ni root.
-- Límites vigentes: el live completo Kavrion requiere soporte de
-  squashfs/ISO9660/loop en el kernel; el arranque real de la ISO Arch completa
-  en QEMU/OVMF depende de mirrors/repo offline con los paquetes del perfil; las
-  claves públicas del repo Kavrion y la migración de `kernel-packaging/iso` a
-  `mkxiso` son trabajo fuera de este árbol.
+- Tests: suite local con 785 passed / 0 failed / 0 skipped (`bash
+  tests/test.sh`; perfil, config, modos, imágenes, firmas, reproducibilidad,
+  resume, rootless, KBI, aarch64, `qemu-harness.sh` y `validate-static.sh`),
+  sin CI remota ni root.
+- ISO final: `out/kavrion-online/kavrion-2026.12.20-x86_64.iso` (SHA-256
+  `82243b58d2250a49b7fc25ee6b1905a849e3af086358465d6a7964bdd640b8a0`,
+  `SOURCE_DATE_EPOCH=1797724800`) es reproducible bit a bit y está validado en
+  QEMU/OVMF con autoinstalación `core`, E2E interactivo full/Hyprland y
+  arranque del sistema instalado.
+- Límites vigentes y próximo hito: el live Kavrion completo requiere soporte de
+  ISO9660/SquashFS/loop en el kernel, initramfs live y KBI UEFI (`--kavrion-live`
+  es un adaptador experimental UEFI-only; el live actual usa el kernel Arch
+  `linux` + `mkinitcpio-archiso` oculto con `quiet`); el arranque real de la
+  ISO online depende de mirrors/repo con los paquetes del perfil; quedan
+  pendientes las claves públicas del repo Kavrion, el release firmado de
+  producción y la validación en hardware. `repos/kernel-packaging/iso` es
+  legado; los perfiles oficiales son `mkxiso/profile` y `mkxiso/profile-full`.

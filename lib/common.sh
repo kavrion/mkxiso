@@ -332,5 +332,5 @@ copy_tree_normalized() {
     # cp keeps symlinks and applies source permission bits masked by umask
     # (0022) without preserving host ownership or timestamps. Existing files
     # in the destination that are not present in the overlay are untouched.
-    cp -a --no-preserve=ownership,mode -- "$src/." "$dest/"
+    cp -a --no-preserve=ownership,mode,timestamps,xattr -- "$src/." "$dest/"
 }

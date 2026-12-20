@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034
-# Kavrion / X Linux live installer profile (archiso-compatible schema).
+# X (Kavrion) live installer profile (archiso-compatible schema).
 
 iso_name="kavrion-full"
 iso_label="KAVRION_FULL_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
 iso_publisher="Kavrion - X - Xscriptor <https://xscriptor.io/x>"
-iso_application="Kavrion / X Linux Full (Hyprland) Live Installer"
+iso_application="X Full (Hyprland) Live Installer (Kavrion kernel)"
 iso_version="$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
 iso_file="%ISO_NAME%-%ISO_VERSION%-%ARCH%.iso"
 install_dir="arch"
@@ -15,7 +15,7 @@ bootmodes=('bios.syslinux' 'uefi.grub')
 xpm_conf="xpm.conf"
 airootfs_image_type="squashfs"
 airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '19' '-b' '1M')
-bootstrap_tarball_compression=('zstd' '-c' '-T0' '--auto-threads=logical' '--long' '-19')
+bootstrap_tarball_compression=('zstd' '-c' '-T1' '--long' '-19')
 file_permissions=(
   ["/etc/shadow"]="0:0:400"
   ["/root"]="0:0:750"
@@ -64,7 +64,7 @@ sbom="yes"
 ext4_image_size="32G"
 netboot_server="http://192.168.0.1"
 kavrion_overlay="yes"
-kernel_params_x86_64=""
-kernel_params_aarch64=""
+kernel_params_x86_64="quiet"
+kernel_params_aarch64="quiet"
 # Full / Hyprland profile: target desktop packages live in packages.x86_64.
 # Use --repo or the signed Kavrion repository for AUR extras.

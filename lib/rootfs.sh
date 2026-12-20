@@ -919,9 +919,9 @@ apply_kavrion_online_overlay() {
         "$WORK_ROOT/usr/share/x/config"
     mkdir -p -- "$WORK_ROOT/usr/share/kavrion/scripts" "$WORK_ROOT/usr/share/kavrion/installer" \
         "$WORK_ROOT/usr/share/x/config"
-    cp -a --no-preserve=ownership,mode -- "$pkg_dir/scripts/." "$WORK_ROOT/usr/share/kavrion/scripts/"
-    cp -a --no-preserve=ownership,mode -- "$pkg_dir/installer/." "$WORK_ROOT/usr/share/kavrion/installer/"
-    cp -a --no-preserve=ownership,mode -- "$pkg_dir/scripts/config/." "$WORK_ROOT/usr/share/x/config/"
+    cp -a --no-preserve=ownership,mode,timestamps,xattr -- "$pkg_dir/scripts/." "$WORK_ROOT/usr/share/kavrion/scripts/"
+    cp -a --no-preserve=ownership,mode,timestamps,xattr -- "$pkg_dir/installer/." "$WORK_ROOT/usr/share/kavrion/installer/"
+    cp -a --no-preserve=ownership,mode,timestamps,xattr -- "$pkg_dir/scripts/config/." "$WORK_ROOT/usr/share/x/config/"
     find "$WORK_ROOT/usr/share/kavrion/scripts" "$WORK_ROOT/usr/share/kavrion/installer" \
         -type f \( -name '*.sh' -o -name 'x' -o -name 'xinstall' \) \
         -exec chmod 0755 {} +
@@ -951,7 +951,7 @@ Kavrion kernel policy (data only).
 xpm reads /usr/share/kavrion/kernel-policy/policy.toml, applies
 /etc/kavrion/kernel-policy.d/*.toml overrides and selects the profile
 from /etc/kavrion/profile (kavrion or arch-compat). Both profiles use
-the official Arch userland repositories; Arch kernels stay blocked.
+the official userland repositories; compatibility kernels stay blocked.
 EOF
     chmod 0644 "$WORK_ROOT/usr/lib/kavrion/kernel-policy/schema.txt" \
         "$WORK_ROOT/usr/lib/kavrion/kernel-policy/README"
@@ -1006,8 +1006,8 @@ apply_kavrion_overlay() {
 
     rm -rf -- "$WORK_ROOT/usr/share/kavrion/scripts" "$WORK_ROOT/usr/share/kavrion/installer"
     mkdir -p -- "$WORK_ROOT/usr/share/kavrion/scripts" "$WORK_ROOT/usr/share/kavrion/installer"
-    cp -a --no-preserve=ownership,mode -- "$pkg_dir/scripts/." "$WORK_ROOT/usr/share/kavrion/scripts/"
-    cp -a --no-preserve=ownership,mode -- "$pkg_dir/installer/." "$WORK_ROOT/usr/share/kavrion/installer/"
+    cp -a --no-preserve=ownership,mode,timestamps,xattr -- "$pkg_dir/scripts/." "$WORK_ROOT/usr/share/kavrion/scripts/"
+    cp -a --no-preserve=ownership,mode,timestamps,xattr -- "$pkg_dir/installer/." "$WORK_ROOT/usr/share/kavrion/installer/"
     find "$WORK_ROOT/usr/share/kavrion/scripts" "$WORK_ROOT/usr/share/kavrion/installer" \
         -type f \( -name '*.sh' -o -name 'x' -o -name 'xinstall' \) \
         -exec chmod 0755 {} +
@@ -1488,6 +1488,36 @@ update_os_release() {
     printf 'IMAGE_ID=%s\nIMAGE_VERSION=%s\n' "$ISO_NAME" "$ISO_VERSION" >>"$osr_norm"
 }
 
+normalize_generated_state() {
+    local root="$1"
+    local day=$(( ${SOURCE_DATE_EPOCH:-0} / 86400 ))
+    # xpm transaction journals carry wall-clock times and PIDs.
+    rm -rf -- "$root/var/lib/xpm/journal" 2>/dev/null || true
+    rm -f -- "$root/var/lib/xpm/transaction.lock" 2>/dev/null || true
+    # Build-time GPG homedirs contain wall-clock keybox/trustdb metadata; the
+    # live keyring is imported by x-keyring.service at boot instead.
+    if [[ -d "$root/etc/xpm/gnupg" ]]; then
+        find "$root/etc/xpm/gnupg" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null || true
+        chmod 0700 -- "$root/etc/xpm/gnupg" 2>/dev/null || true
+    fi
+    rm -f -- "$root/var/cache/ldconfig/aux-cache" 2>/dev/null || true
+    rm -f -- "$root/etc/passwd-" "$root/etc/shadow-" "$root/etc/group-" \
+        "$root/etc/gshadow-" "$root/etc/subuid-" "$root/etc/subgid-" \
+        "$root/etc/.pwd.lock" 2>/dev/null || true
+    if [[ -f "$root/etc/shadow" ]]; then
+        local mode tmp
+        mode="$(stat -c '%a' "$root/etc/shadow" 2>/dev/null || echo 600)"
+        tmp="$(mktemp "$root/etc/.shadow.mkxiso.XXXXXX")"
+        awk -F: -v OFS=: -v day="$day" 'NF >= 3 { $3 = day } { print }' \
+            "$root/etc/shadow" >"$tmp"
+        chmod "$mode" -- "$tmp" 2>/dev/null || true
+        if (( EUID == 0 )); then
+            chown --reference="$root/etc/shadow" -- "$tmp" 2>/dev/null || true
+        fi
+        mv -f -- "$tmp" "$root/etc/shadow"
+    fi
+}
+
 cleanup_rootfs() {
     log_info "Cleaning up live rootfs"
     chmod u+w -- "$WORK_ROOT" 2>/dev/null || true
@@ -1554,7 +1584,12 @@ cleanup_rootfs() {
         "$WORK_ROOT/proc" "$WORK_ROOT/sys" "$WORK_ROOT/dev"
     chmod 0755 -- "$WORK_ROOT" 2>/dev/null || true
     chmod 1777 -- "$WORK_ROOT/tmp" "$WORK_ROOT/var/tmp" 2>/dev/null || true
+    normalize_generated_state "$WORK_ROOT"
     rm -f -- "$WORK_ROOT/etc/xpm/gnupg/.mkxiso-keyring"
+    if [[ -d "$WORK_ROOT/etc/xpm/gnupg" ]]; then
+        find "$WORK_ROOT/etc/xpm/gnupg" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null || true
+        chmod 0700 -- "$WORK_ROOT/etc/xpm/gnupg" 2>/dev/null || true
+    fi
     rm -f -- "$WORK_ROOT/etc/machine-id"
     printf 'uninitialized\n' | install -m 0444 /dev/stdin "$WORK_ROOT/etc/machine-id"
 
@@ -1585,18 +1620,18 @@ build_squashfs_from() {
     rm -f -- "$image"
     local -a opts=()
     local -a env_prefix=()
-    if mksquashfs_supports_repro_time; then
+    local help_time
+    help_time="$(mksquashfs -help-section time 2>&1 || true)"
+    if grep -- '-mkfs-time' <<<"$help_time" >/dev/null && \
+       grep -- '-inode-time' <<<"$help_time" >/dev/null; then
+        # Explicitly normalize both the filesystem and every inode timestamp.
+        # Some mksquashfs versions accept -repro-time without applying it to
+        # regular files, which makes directory mtimes leak into the image.
+        opts+=(-mkfs-time "$SOURCE_DATE_EPOCH" -inode-time "$SOURCE_DATE_EPOCH")
+        env_prefix=(env -u SOURCE_DATE_EPOCH)
+    elif grep -- '-repro-time' <<<"$help_time" >/dev/null; then
         opts+=(-repro-time "$SOURCE_DATE_EPOCH")
         env_prefix=(env -u SOURCE_DATE_EPOCH)
-    else
-        if mksquashfs -help-section time 2>&1 | grep -- '-mkfs-time' >/dev/null; then
-            opts+=(-mkfs-time "$SOURCE_DATE_EPOCH")
-            env_prefix=(env -u SOURCE_DATE_EPOCH)
-        fi
-        if mksquashfs -help-section time 2>&1 | grep -- '-inode-time' >/dev/null; then
-            opts+=(-inode-time "$SOURCE_DATE_EPOCH")
-            env_prefix=(env -u SOURCE_DATE_EPOCH)
-        fi
     fi
     if [[ -z "${ROOT_OWNERSHIP_STATE:-}" ]]; then
         opts+=(-all-root)

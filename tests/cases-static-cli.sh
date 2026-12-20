@@ -74,6 +74,36 @@ test_syntax_and_docs() {
     assert_file_contains "README documents signing" "$MKXISO_DIR/README.md" 'sign'
     assert_file_contains "README documents verity" "$MKXISO_DIR/README.md" 'verity'
     assert_file_contains "README documents ALA" "$MKXISO_DIR/README.md" 'ALA'
+    assert_file_exists "profile pins reproducible source-date-epoch" "$PROFILE/source-date-epoch"
+    assert_file_contains "profile kernel cmdline is quiet" "$PROFILE/profiledef.sh" 'quiet'
+    assert_file_not_contains "grub menu title has no Linux" "$PROFILE/grub/grub.cfg" 'X Linux'
+    assert_file_not_contains "efiboot entry title has no Linux" \
+        "$PROFILE/efiboot/loader/entries/01-kavrion-linux.conf" 'X Linux'
+    assert_file_contains "branding hook writes X identity" \
+        "$PROFILE/hooks/post_packages/10-x-branding.sh" 'NAME="X"'
+    assert_file_contains "branding hook masks compatibility timer" \
+        "$PROFILE/hooks/post_packages/10-x-branding.sh" 'archlinux-keyring-wkd-sync.timer'
+    assert_file_contains "branding hook brands systemd udevd" \
+        "$PROFILE/hooks/post_packages/10-x-branding.sh" 'systemd-udevd'
+    assert_file_contains "live bash profile drops to shell after xinstall" \
+        "$PROFILE/airootfs/root/.bash_profile" 'dropping to the autologged shell'
+    assert_file_not_contains "live bash profile does not exec xinstall" \
+        "$PROFILE/airootfs/root/.bash_profile" 'exec /usr/bin/xinstall'
+    assert_file_not_contains "live bash profile does not exit the shell in no_tui mode" \
+        "$PROFILE/airootfs/root/.bash_profile" 'exit 0'
+    assert_file_contains "live motd advertises xpm and xpm-aur" \
+        "$PROFILE/airootfs/etc/motd" 'xpm-aur'
+    assert_file_contains "mkinitcpio zstd is single-threaded" \
+        "$PROFILE/airootfs/etc/mkinitcpio.conf.d/archiso.conf" '-T1'
+    assert_file_contains "bootstrap zstd is single-threaded" "$PROFILE/profiledef.sh" "'-T1'"
+    assert_file_contains "online build script pins source date epoch" \
+        "$WORKSPACE/scripts/build-iso-online.sh" 'source-date-epoch'
+    assert_file_contains "online build script remaps rust paths" \
+        "$WORKSPACE/scripts/build-iso-online.sh" '--remap-path-prefix'
+    assert_file_contains "online build script normalizes PE timestamps" \
+        "$WORKSPACE/scripts/build-iso-online.sh" 'normalize_pe'
+    assert_file_contains "online build script locks cargo" \
+        "$WORKSPACE/scripts/build-iso-online.sh" '--locked'
 }
 
 test_cli() {
@@ -185,6 +215,9 @@ test_dry_run() {
         assert_file_contains "dry-run plan reports $needle" "$out_file" "$needle"
     done
     assert_file_contains "dry-run plan lists ISO path" "$out_file" "$out/kavrion-2023.11.14-x86_64.iso"
+    SOURCE_DATE_EPOCH= run_cli_expect_ok "dry-run falls back to profile source-date-epoch" --dry-run --no-kavrion \
+        -w "$TMP_ROOT/default-epoch-work" -o "$TMP_ROOT/default-epoch-out" "$PROFILE"
+    assert_file_contains "profile epoch pins ISO version" "$LAST_OUT" "kavrion-2026.12.20-x86_64.iso"
 
     SOURCE_DATE_EPOCH=$EPOCH run_cli_expect_ok "check profile succeeds" --check --no-kavrion "$PROFILE"
     assert_file_contains "check prints OK" "$LAST_OUT" "check OK"

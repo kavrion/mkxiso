@@ -2,6 +2,10 @@
 
 Fecha de corte: 2026-12-16.
 
+Nota: documento histórico de planificación (corte 2026-12-16); el estado
+vigente y la validación actual están en [`../README.md`](../README.md) y
+[`SPEC.md`](SPEC.md) §13.
+
 Este documento planifica la implementación de `mkxiso` a partir de la
 especificación (`SPEC.md`) y de los hechos verificados (`RESEARCH.md`). No
 incluye código; el objetivo es acotar alcance, dependencias, riesgos y el MVP
@@ -259,8 +263,8 @@ validación real de arranque en UEFI/BIOS, no el ensamblado xorriso.
   `lib/rootfs.sh`/`lib/image.sh`; perfil corregido fuera de `mkxiso` (no es
   entrega de este documento); tests e2e con repo offline.
 - Esfuerzo: **S–M (1–3 días)** en `mkxiso`; la corrección del perfil y
-  validación del instalador es **M (2–3 días)** adicional en
-  `repos/kernel-packaging` (otro agente/tarea).
+  validación del instalador es **M (2–3 días)** adicional como trabajo paralelo
+  en `repos/kernel-packaging`.
 - Dependencias: F1–F6; repositorios locales de Arch/paquetes ya disponibles.
 - Criterio de salida: ISO con `x-target.tar.zst` arranca live y el instalador
   offline completa la instalación y el disco instalado alcanza
@@ -400,9 +404,11 @@ sustituir la corrección del perfil ni ocultarla con defaults silenciosos.
 9. **`ext4+squashfs`/`erofs`**: no necesarios para el MVP; incluir en fase
    posterior si algún perfil los pide; `ext4+squashfs` es útil para pruebas
    de rootfs ext4, pero añade tiempo y 32 GiB temporales.
-10. **Live Kavrion**: confirmar que no es requisito de este ciclo; el kernel
-    actual no soporta squashfs/ISO9660/loop; mantener el adaptador y la
-    validación que rechaza `live_kernel_package=kavrion-kernel` en el MVP.
+10. **Live Kavrion**: el adaptador `--kavrion-live` (experimental, UEFI-only)
+    ya permite una entrada KBI/initramfs y `live_kernel_package=kavrion-kernel`
+    exige ese adaptador; sigue siendo experimental porque el kernel aún no
+    soporta ISO9660/SquashFS/loop. El live Kavrion completo (ISO9660/SquashFS/
+    loop + initramfs live + KBI UEFI) es el próximo hito fuera de este MVP.
 
 ---
 

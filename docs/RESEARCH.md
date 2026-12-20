@@ -2,9 +2,12 @@
 
 Fecha de corte: 2026-12-16.
 
-Este documento reúne hechos comprobados en fuentes locales (sin ejecutar
-operaciones git ni modificar el workspace fuera de `mkxiso/docs/`). Sirve como
-base factual para `SPEC.md` y `PROJECTION.md`.
+Este documento es una instantánea histórica de investigación y reúne hechos
+comprobados en fuentes locales (sin ejecutar operaciones git ni modificar el
+workspace fuera de `mkxiso/docs/`). Sirve como base factual para `SPEC.md` y
+`PROJECTION.md`; los perfiles oficiales actuales viven en `mkxiso/profile/`
+(online) y `mkxiso/profile-full/` (Hyprland), y el live Kavrion completo
+(ISO9660/SquashFS/loop + initramfs live + KBI UEFI) es el próximo hito.
 
 Fuentes principales:
 
@@ -431,7 +434,7 @@ xorriso -no_rc [-report_about SORRY si quiet] -as mkisofs \
 
 ## 2. Perfiles y scripts de equislinux/x y x-full
 
-### 2.1 Perfil `equislinux/x`
+### 2.1 Perfil histórico `equislinux/x`
 
 `profiledef.sh`:
 
@@ -596,7 +599,7 @@ Instalador `equislinux/x` (`airootfs/root/x-installer/install.sh`):
 
 ## 3. Activos actuales del workspace
 
-### 3.1 Perfil ISO en `repos/kernel-packaging/iso`
+### 3.1 Perfil ISO legado en `repos/kernel-packaging/iso` (histórico)
 
 Contenido actual:
 
@@ -965,7 +968,14 @@ que fallaría en este host. `mksquashfs -all-root`, `mkfs.fat`, `mcopy`/`mmd`,
 
 ---
 
-## 6. Gaps verificados del perfil ISO actual (`repos/kernel-packaging/iso`)
+## 6. Gaps verificados del perfil ISO legado (`repos/kernel-packaging/iso`, histórico)
+
+Nota histórica: este análisis corresponde al perfil legado
+`repos/kernel-packaging/iso`. Los perfiles oficiales actuales son
+`mkxiso/profile/` (online) y `mkxiso/profile-full/` (Hyprland), que ya cubren
+keyring, branding X + Kavrion, autoinstalación y shell fallback. El live
+Kavrion completo (ISO9660/SquashFS/loop + initramfs live + KBI UEFI) es el
+próximo hito.
 
 1. **Falta `airootfs/etc/mkinitcpio.conf.d/archiso.conf`** (y no hay preset
    `archiso`). `packages.x86_64` incluye `mkinitcpio-archiso`, pero sin el
@@ -1044,8 +1054,7 @@ que fallaría en este host. `mksquashfs -all-root`, `mkfs.fat`, `mcopy`/`mmd`,
 - Workspace: `repos/kernel-packaging/{README.md,PKGBUILD,kernel.preset,uki.conf,initramfs/**,installer/**,iso/**,policy/**,scripts/**,tools/build-packages.sh,tests/run.sh,tests/installer-test.sh,docs/**}`,
   `repos/xpm/{README.md,docs/en/*.md,etc/xpm.conf.example,crates/**}`,
   `repos/xpkg/{README.md,docs/*.md,crates/**}`,
-  `docs/{estado-y-roadmap.md,proposito-y-alcance.md}`,
-  `.local/kernel-meta/{AGENTS.md,HANDOFF.md}` (solo contexto de estado).
+  `docs/{estado-y-roadmap.md,proposito-y-alcance.md}`.
 - Host: `which`/`--version` de herramientas, `/usr/bin/{pacstrap,arch-chroot}`,
   `/usr/lib/initcpio/{install,hooks}/archiso*`, `/usr/lib/syslinux/bios/*`,
   `/usr/lib/grub/*`, `/usr/lib/systemd/boot/efi/*`, `/usr/share/edk2*`,

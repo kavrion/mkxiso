@@ -148,7 +148,7 @@ EOF
     assert_file_contains "non-cleanup cache preserved" "$root/var/cache/keep-me" "keep"
     assert_file_not_contains "second airootfs overlay overrides prebuilt file" \
         "$root/root/.bash_profile" "OLD PROFILE"
-    assert_file_contains "profile bash_profile present" "$root/root/.bash_profile" "Kavrion installer"
+    assert_file_contains "profile bash_profile present" "$root/root/.bash_profile" "X installer"
     assert_eq "recursive file_permissions directory mode" "700" "$(stat -c '%a' "$root/opt/secret")"
     assert_eq "recursive file_permissions file mode" "700" "$(stat -c '%a' "$root/opt/secret/file")"
     assert_file_contains "pre_build hook ran" "$out/hooks.log" "pre_build:x86_64"

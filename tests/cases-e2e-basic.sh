@@ -64,6 +64,32 @@ test_e2e_baseline() {
     assert_eq "root/boot is empty after cleanup" "" "$(find "$work/x86_64/airootfs/boot" -mindepth 1 -print 2>/dev/null)"
     assert_eq "root permissions from file_permissions" "750" "$(stat -c '%a' "$work/x86_64/airootfs/root")"
     assert_eq "shadow permissions from file_permissions" "400" "$(stat -c '%a' "$work/x86_64/airootfs/etc/shadow")"
+    assert_eq "shadow last-change day normalized to build epoch" "$((EPOCH / 86400))" \
+        "$(awk -F: 'NR==1 {print $3}' "$work/x86_64/airootfs/etc/shadow")"
+    assert_path_absent "xpm journal removed from rootfs" "$work/x86_64/airootfs/var/lib/xpm/journal"
+    assert_eq "xpm build keyring removed from rootfs" "" \
+        "$(find "$work/x86_64/airootfs/etc/xpm/gnupg" -mindepth 1 -print 2>/dev/null)"
+    assert_eq "xpm keyring dir mode preserved" "700" "$(stat -c '%a' "$work/x86_64/airootfs/etc/xpm/gnupg")"
+    assert_path_absent "ldconfig aux-cache removed" "$work/x86_64/airootfs/var/cache/ldconfig/aux-cache"
+    assert_path_absent "sysusers passwd backup removed" "$work/x86_64/airootfs/etc/passwd-"
+    assert_path_absent "sysusers shadow backup removed" "$work/x86_64/airootfs/etc/shadow-"
+    assert_path_absent "sysusers lock removed" "$work/x86_64/airootfs/etc/.pwd.lock"
+    assert_file_contains "live os-release uses X identity" "$work/x86_64/airootfs/usr/lib/os-release" 'NAME="X"'
+    assert_file_not_contains "live os-release has no X Linux" "$work/x86_64/airootfs/usr/lib/os-release" 'X Linux'
+    assert_file_contains "live issue uses X (Kavrion)" "$work/x86_64/airootfs/etc/issue" 'X (Kavrion)'
+    assert_file_contains "live motd branded X" "$work/x86_64/airootfs/etc/motd" 'X live medium (Kavrion kernel)'
+    assert_file_not_contains "live motd has no X Linux" "$work/x86_64/airootfs/etc/motd" 'X Linux'
+    assert_path_absent "live arch-release removed" "$work/x86_64/airootfs/etc/arch-release"
+    assert_symlink "live keyring timer masked" \
+        "$work/x86_64/airootfs/etc/systemd/system/archlinux-keyring-wkd-sync.timer" "/dev/null"
+    assert_file_contains "grub menu title has X (Kavrion)" "$work/iso/boot/grub/grub.cfg" "X (Kavrion) install medium"
+    if grep -Eq '^(menuentry|MENU LABEL|MENU TITLE|title)[[:space:]].*(Linux|Arch)' \
+        "$work/iso/boot/grub/grub.cfg" "$work/iso/boot/grub/loopback.cfg" \
+        "$work/iso/boot/syslinux/syslinux.cfg" 2>/dev/null; then
+        fail "rendered boot menu titles have no Linux/Arch" "forbidden brand in boot title"
+    else
+        pass "rendered boot menu titles have no Linux/Arch"
+    fi
     assert_eq "script permissions from file_permissions" "755" "$(stat -c '%a' "$work/x86_64/airootfs/root/.zlogin")"
     assert_eq "machine-id permissions" "444" "$(stat -c '%a' "$work/x86_64/airootfs/etc/machine-id")"
     assert_eq "clock-epoch timestamp is deterministic" "$EPOCH" \

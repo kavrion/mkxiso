@@ -14,7 +14,7 @@ bootstrap_tarball_program_and_ext() {
         done
     else
         program="zstd"
-        args=(-c -T0 -19)
+        args=(-c -T1 -19)
     fi
     local ext=""
     case "$program" in
@@ -48,8 +48,10 @@ cleanup_bootstrap_root() {
         find "$dir" -mindepth 1 -delete 2>/dev/null || true
     done
     if [[ -d "$root/var/lib/xpm" ]]; then
+        find "$root/var/lib/xpm" -mindepth 1 -maxdepth 1 -type d -name journal -exec rm -rf -- {} + 2>/dev/null || true
         find "$root/var/lib/xpm" -maxdepth 1 -type f -delete 2>/dev/null || true
     fi
+    normalize_generated_state "$root"
     if [[ -d "$root/var/lib/pacman" ]]; then
         find "$root/var/lib/pacman" -maxdepth 1 -type f -delete 2>/dev/null || true
     fi
@@ -175,16 +177,16 @@ DEFAULT kavrion
 PROMPT 0
 TIMEOUT 50
 UI menu.c32
-MENU TITLE Kavrion / X Linux netboot (%ARCHISO_LABEL%, %ARCH%)
+MENU TITLE X (Kavrion) netboot (%ARCHISO_LABEL%, %ARCH%)
 
 LABEL kavrion
-  MENU LABEL Kavrion / X Linux netboot (%ARCH%)
+  MENU LABEL X (Kavrion) netboot (%ARCH%)
   KERNEL /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-%KERNEL_PKG%
   INITRD /%INSTALL_DIR%/boot/%ARCH%/initramfs-%KERNEL_PKG%.img
   APPEND archisobasedir=%INSTALL_DIR% archiso_http_srv=%NETBOOT_SERVER% edd=off %KERNEL_PARAMS% %PERSISTENCE_PARAMS%
 
 LABEL kavrion-auto
-  MENU LABEL Kavrion autoinstall (%ARCH%)
+  MENU LABEL X (Kavrion) autoinstall (%ARCH%)
   KERNEL /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-%KERNEL_PKG%
   INITRD /%INSTALL_DIR%/boot/%ARCH%/initramfs-%KERNEL_PKG%.img
   APPEND archisobasedir=%INSTALL_DIR% archiso_http_srv=%NETBOOT_SERVER% edd=off kavrion.auto=1 console=ttyS0 kavrion.poweroff=1 %KERNEL_PARAMS% %PERSISTENCE_PARAMS%

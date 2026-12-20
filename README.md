@@ -1,6 +1,6 @@
 # mkxiso
 
-Generador oficial de medios de instalación de Kavrion / X Linux escrito en
+Generador oficial de medios de instalación de X (kernel Kavrion) escrito en
 Bash. Sustituye a `mkarchiso` como generador de ISO y no invoca
 `mkarchiso`, `pacman` ni `pacstrap`: todas las transacciones de paquetes usan
 `xpm` con repositorios Arch oficiales, ALA/snapshot, offline o Kavrion y
@@ -27,7 +27,13 @@ keyring nativo (`/etc/xpm/gnupg`).
   artefactos.
 - Builds reproducibles bit-a-bit con `SOURCE_DATE_EPOCH` fijo: doble build
   produce ISO, squashfs/erofs, ESP FAT, binario EFI de GRUB y `build-info.json`
-  idénticos byte a byte (verificado en la suite local).
+  idénticos byte a byte (verificado en la suite local y con el perfil online
+  real). Si no se pasa `SOURCE_DATE_EPOCH`, `mkxiso` usa
+  `<perfil>/source-date-epoch` cuando existe. La limpieza elimina journals de
+  xpm, keyring GPG de build, `aux-cache` de ldconfig y backups de sysusers,
+  normaliza `/etc/shadow` a la fecha de build y fija `-mkfs-time`/`-inode-time`
+  de squashfs (con fallback `-repro-time`) para que los mtimes de directorios no
+  se filtren.
 - Rootless real con user namespaces/fakeroot: ownership simulado con estado
   `fakeroot` para imágenes y tarballs, finalizers con alternativa `--root` o
   chroot en namespace, degradación explícita con `--allow-rootless`.
@@ -86,8 +92,9 @@ mkxiso/
   `uuidgen` (ext4+squashfs), `veritysetup` (dm-verity), `gpg`, `openssl`,
   `sbsign`, `bsdtar` (detección de microcódigo), `fakeroot`, `unshare`,
   `qemu-system-*`/`qemu-img`/OVMF/`swtpm`, `jq`, `unsquashfs`.
-- `xpm` en `PATH`, `--xpm-bin` o `XPM_BIN`; `xpkg` para el overlay Kavrion
-  (`--xpkg-bin`/`XPKG_BIN`/workspace).
+- `xpm` en `PATH`, `--xpm-bin` o `XPM_BIN`; `xpkg` y `xpm-aur` para el overlay
+  Kavrion (`--xpkg-bin`/`XPKG_BIN` y `XPM_AUR_BIN`; el overlay online exige los
+  tres binarios).
 
 ## Uso
 
@@ -124,8 +131,8 @@ mkxiso/
 ./mkxiso --verity -w ./work -o ./out profile
 
 # Harness QEMU local y validador estático
-./tests/qemu-harness.sh --iso ./out/kavrion-2026.12.19-x86_64.iso --mode uefi --timeout 180 --expect 'login:'
-./tests/validate-static.sh ./out/kavrion-2026.12.19-x86_64.iso
+./tests/qemu-harness.sh --iso ./out/kavrion-2026.12.20-x86_64.iso --mode uefi --timeout 180 --expect 'login:'
+./tests/validate-static.sh ./out/kavrion-2026.12.20-x86_64.iso
 ```
 
 Salidas por modo:
@@ -158,17 +165,17 @@ Salidas por modo:
 | `--resume` | Reutiliza un work coherente y salta etapas completadas. |
 | `--allow-rootless` | Permite build degradado sin root/chroot. |
 | `--root-mode <modo>` | `auto`, `root`, `fakeroot`, `userns`, `none`, `strict`. |
-| `--scriptlet-mode <modo>` | `skip` (defecto), `auto`, `require`. |
+| `--scriptlet-mode <modo>` | `skip` (defecto), `auto`, `require`; prioridad CLI > `MKXISO_SCRIPTLET_MODE` > `XPM_SCRIPTLET_MODE` > perfil. |
 | `--alpm-hooks`/`--no-alpm-hooks` | Hooks ALPM (requieren chroot). |
 | `--initramfs-mode <modo>` | `auto`, `archiso-mkinitcpio`, `prebuilt`, `none`. |
 | `--kernel`/`--initramfs` | Kernel/initramfs preconstruidos. |
-| `--live-kernel <arch\|kavrion>` | Kernel live Arch o adaptador Kavrion experimental. |
-| `--kavrion-live` | Añade entrada live KBI Kavrion (`--kavrion-kernel-efi`, `--kavrion-initramfs`). |
+| `--live-kernel <arch\|kavrion>` | Kernel live Arch o `kavrion` (experimental, requiere `--kavrion-live`, UEFI-only). |
+| `--kavrion-live` | Adaptador experimental UEFI-only que añade entrada live KBI Kavrion (`--kavrion-kernel-efi`, `--kavrion-initramfs`); el live Kavrion completo es el próximo hito. |
 | `--no-kavrion`, `--kavrion-repo DIR`, `--build-kavrion` | Overlay y repo Kavrion. |
-| `kavrion_overlay="online"` (perfil) | Overlay directo sin repo local: kernel, scripts, `xpm`/`xpkg`/`xpm-aur` como archivos; requiere `KAVRION_KERNEL_EFI`/`KAVRION_ONLINE_INITRAMFS` y binarios. |
+| `kavrion_overlay="online"` (perfil) | Overlay directo sin repo local: kernel, scripts, `xpm`/`xpkg`/`xpm-aur` como archivos; requiere `KAVRION_KERNEL_EFI`/`KAVRION_ONLINE_INITRAMFS`, `KAVRION_ONLINE_VERSION` opcional y binarios. |
 | `--offline` | Exige servidores `file://` en todos los repos. |
 | `--offline-repo DIR` | Sustituye repos remotos por `arch` local `file://DIR`. |
-| `--ala DATE`/`--snapshot DATE` | Arch Linux Archive `YYYY/MM/DD`. |
+| `--ala DATE`/`--snapshot DATE` | Snapshot del Arch Linux Archive `YYYY/MM/DD` (capa de compatibilidad). |
 | `--mirror URL`, `--repo NAME=URL` | Mirror Arch y repositorio adicional. |
 | `--sign-gpg`, `--gpg-homedir`, `--gpg-sender` | Firma GPG externa. |
 | `--sign-rootfs`/`--no-sign-rootfs`, `--sign-iso`/`--no-sign-iso` | Activar/desactivar firmas. |
@@ -184,10 +191,24 @@ Códigos de salida: `0` éxito, `1` error de validación/ejecución, `2` uso
 inválido, `3` falta de privilegios/chroot requerido.
 
 Variables de entorno: `SOURCE_DATE_EPOCH`, `XPM_BIN`/`MKXISO_XPM_BIN`,
-`XPKG_BIN`/`MKXISO_XPKG_BIN`, `XPM_SCRIPTLET_MODE`, `MKXISO_ROOT_MODE`,
-`MKXISO_OFFLINE`, `MKXISO_CACHE_DIR`, `MKXISO_LOG`, `KAVRION_WORKSPACE`,
-`KAVRION_REPO_OUT`, `KAVRION_REPO_PATH`, `KAVRION_KERNEL_EFI`, `GRUB_SBAT`,
-`GRUB_LIB_DIR`.
+`XPKG_BIN`/`MKXISO_XPKG_BIN`, `XPM_AUR_BIN`,
+`MKXISO_SCRIPTLET_MODE` (principal) y `XPM_SCRIPTLET_MODE` (fallback),
+`MKXISO_ROOT_MODE`, `MKXISO_OFFLINE`, `MKXISO_CACHE_DIR`, `MKXISO_LOG`,
+`KAVRION_WORKSPACE`, `KAVRION_REPO_OUT`, `KAVRION_REPO_PATH`,
+`KAVRION_KERNEL_EFI`/`KAVRION_ONLINE_KERNEL_EFI`,
+`KAVRION_ONLINE_INITRAMFS`/`KAVRION_INITRAMFS`, `KAVRION_ONLINE_VERSION`,
+`GRUB_SBAT`, `GRUB_LIB_DIR`.
+
+Precedencia y valores por defecto:
+
+- `SOURCE_DATE_EPOCH`: CLI `--source-date-epoch` > entorno `SOURCE_DATE_EPOCH` >
+  `<work>/build_date` > `<perfil>/source-date-epoch` > hora actual.
+- Scriptlets: CLI `--scriptlet-mode` > `MKXISO_SCRIPTLET_MODE` >
+  `XPM_SCRIPTLET_MODE` > `scriptlets` del perfil > `skip`.
+- Caché de xpm: `--cache-dir` > `MKXISO_CACHE_DIR` > `<work>/xpm-cache`.
+- Overlay online: `KAVRION_KERNEL_EFI` (o `KAVRION_ONLINE_KERNEL_EFI`),
+  `KAVRION_ONLINE_INITRAMFS` (o `KAVRION_INITRAMFS`) y `KAVRION_ONLINE_VERSION`
+  opcional; `KAVRION_WORKSPACE` localiza el workspace y los assets por defecto.
 
 ## Esquema del perfil
 
@@ -220,9 +241,13 @@ Extensiones Kavrion/mkxiso:
 | `package_bootstrap` | Paquetes de la fase bootstrap (`filesystem`, `bash`). |
 | `package_repos`, `local_repo_paths`, `local_repo_names` | Repositorios extra y locales. |
 | `package_siglevel`, `package_database_siglevel` | `required` (defecto) / `optional`; `never` solo con `--allow-unsigned-repos`. |
-| `local_repo_sig_level`, `local_repo_database_sig_level`, `kavrion_repo_sig_level` | Siglevels por origen. |
+| `local_repo_sig_level`, `local_repo_database_sig_level`, `kavrion_repo_sig_level`, `kavrion_repo_database_sig_level` | Siglevels por origen. |
 | `xpm_gpg_dir`, `keyring_keys`, `keyring_packages`, `keyring_trust_x` | Keyring nativo. |
+| `kavrion_overlay` | `yes` (defecto), `no` u `online`; `online` instala el overlay directo sin repo local. |
 | `initramfs_mode`, `live_kernel_package`, `live_kernel_pkgbase`, `live_initramfs_config`, `live_kernel_prebuilt`, `live_initramfs_prebuilt` | Kernel/initramfs live. |
+| `kavrion_live_kernel`, `kavrion_live_initramfs` | KBI/EFI y `initramfs.cpio` del adaptador experimental `--kavrion-live` (UEFI-only). |
+| `arch_repositories`, `arch_mirror`, `arch_mirrors` | Repos Arch oficiales, mirror simple y lista de mirrors. |
+| `ala_date` | Snapshot `YYYY/MM/DD` del Arch Linux Archive. |
 | `root_strategy`, `scriptlets`, `alpm_hooks` | Privilegios y política xpm. |
 | `finalizers` | Lista ordenada o `default`/`none`. |
 | `cleanup_extra`, `target_image`, `target_image_dest` | Limpieza y payload objetivo. |
@@ -235,10 +260,20 @@ Extensiones Kavrion/mkxiso:
 El perfil `profile/` incluye `xpm.conf` firmado (`sig_level=required`),
 `keyring_packages=('archlinux-keyring')`, servicio `x-keyring.service`,
 autologin/instalador `xinstall`, hooks `mkinitcpio-archiso`, microcódigo
-Intel/AMD, `bootstrap_packages.x86_64/aarch64`, `packages.aarch64` y
-configuraciones de GRUB, SYSLINUX y systemd-boot. `profile-full/` añade la
-lista de paquetes completos Hyprland/escritorio y el overlay
-`overlays/hyprland` (Hyprland, kitty, Waybar, Hyprpaper).
+Intel/AMD, `bootstrap_packages.x86_64/aarch64`, `packages.aarch64`,
+`source-date-epoch` (`1797724800`), `airootfs/etc/hostname` (`x`),
+configuraciones de GRUB, SYSLINUX y systemd-boot, y
+`hooks/post_packages/10-x-branding.sh`. Ese hook escribe `/usr/lib/os-release`
+y `/etc/os-release` con `NAME/PRETTY_NAME="X"`, `ID=x` e `ID_LIKE=arch`,
+`/etc/issue` `X (Kavrion)` y MOTD X; elimina `/etc/arch-release`, enmascara el
+timer de `archlinux-keyring` y reescribe los binarios systemd live con el
+sufijo `-arch` -> `-kavr`. Los perfiles incluyen
+`.bash_profile` y `.zlogin`: `tty1` lanza `xinstall` salvo `kavrion.auto=1`/
+`xauto=1`/`kavrion.no_tui=1`, y al salir o cancelar el instalador queda una
+shell autologueada con `xpm` y `xpm-aur` preinstalados (`ttyS0` también ofrece
+shell autologueada). `profile-full/` añade la lista de paquetes completos
+Hyprland/escritorio, el hook de branding y el overlay `overlays/hyprland`
+(Hyprland, kitty, Waybar, Hyprpaper).
 
 ## Pipeline
 
@@ -254,7 +289,8 @@ lista de paquetes completos Hyprland/escritorio y el overlay
 4. Limpieza reproducible, `machine-id`, `version`, `os-release`
    (`IMAGE_ID`/`IMAGE_VERSION`), `clock-epoch`, `pkglist.<arch>.txt`, SBOM
    `sbom.spdx.json` y metadatos de arranque (`grubenv`, `.uuid`, `.disk/info`).
-5. Imagen rootfs: `squashfs` con `-repro-time`, `erofs` con `-T`/`-U`,
+5. Imagen rootfs: `squashfs` con `-mkfs-time`/`-inode-time` (fallback
+   `-repro-time`), `erofs` con `-T`/`-U`,
    `ext4+squashfs` con seed determinista, ownership con fakeroot o `-all-root`,
    checksums SHA-256/SHA-512, firmas GPG/CMS y dm-verity.
 6. Boot/ISO: kernel+initramfs, microcódigo/memtest/shell, GRUB EFI
@@ -268,9 +304,14 @@ lista de paquetes completos Hyprland/escritorio y el overlay
 ## Reproducibilidad, firmware y seguridad
 
 - `SOURCE_DATE_EPOCH` controla fechas de imagen, `grubenv`, versión, volúmenes
-  ISO, `mksquashfs -repro-time`, `mkfs.erofs -T`, seed ext4, FAT
+  ISO, `mksquashfs -mkfs-time/-inode-time`, `mkfs.erofs -T`, seed ext4, FAT
   `--invariant`/volid y timestamps de tar. La suite hace doble build y compara
-  ISO, rootfs, ESP, GRUB EFI, checksums y `build-info.json` bit a bit.
+  ISO, rootfs, ESP, GRUB EFI, checksums y `build-info.json` bit a bit; el
+  perfil online (`kavrion_overlay="online"`) tiene además una prueba E2E
+  rootless con doble build. `scripts/build-iso-online.sh` fija el toolchain
+  pinneado, remapea rutas de Cargo/workspace, usa `--locked` y normaliza el
+  timestamp PE de `kernel.efi`; `KAVRION_ALA_DATE=YYYY/MM/DD` congela los
+  paquetes online con Arch Linux Archive.
 - Las claves privadas nunca se incluyen en el repo ni en los artefactos; las
   claves pasadas por fichero se importan a un homedir temporal bajo el work que
   se elimina al terminar. Los certificados que contienen `PRIVATE KEY` se
@@ -312,15 +353,20 @@ ALA (con doble falso de xpm), perfil full/Hyprland, `aarch64`, Kavrion live
 experimental, `validate-static.sh` y `qemu-harness.sh` (dry-run, contrato y
 loop real con QEMU falso).
 
-Resultado de referencia en este host (2026-12-19): `729 passed, 0 failed,
+Resultado de referencia en este host (2026-12-20): `785 passed, 0 failed,
 0 skipped` con `bash tests/test.sh`. La suite rootless no arranca una ISO
 completa en QEMU/OVMF (usa dobles de `xpm`); la validación real se hace con
 `../scripts/build-iso-online.sh` y QEMU/OVMF contra mirrors Arch online: ISO
 UEFI arrancada con GRUB, `xinstall` online E2E (core y full/Hyprland con AUR
 vía `xpm-aur`) y arranque del sistema instalado con kernel Kavrion validadas
-en este host.
+en este host. El ISO final 2026.12.20 (SHA-256
+`82243b58d2250a49b7fc25ee6b1905a849e3af086358465d6a7964bdd640b8a0`) se
+reprodujo bit a bit en dos builds con workdirs limpios y
+`SOURCE_DATE_EPOCH=1797724800`; sobre ese ISO pasaron el E2E interactivo
+full/Hyprland (1257 s, sin `target is busy`) y el arranque del sistema
+instalado.
 
-## ISO online de X Linux (Kavrion kernel)
+## ISO online de X (Kavrion kernel)
 
 El perfil `profile/` usa `kavrion_overlay="online"`: el rootfs live se
 construye con paquetes Arch oficiales (xpm online) y el overlay añade el kernel
@@ -334,10 +380,13 @@ al sistema destino.
 ## Limitaciones y trabajo fuera de mkxiso
 
 - El live usa el kernel Arch (`linux`/`linux-aarch64`) e initramfs
-  `mkinitcpio-archiso`; `--kavrion-live` es un adaptador experimental que
-  coloca KBI+initramfs y una entrada de arranque, pero el kernel Kavrion aún no
-  monta squashfs/ISO9660/loop, por lo que el live Kavrion completo requiere
-  soporte en el kernel.
+  `mkinitcpio-archiso`, oculto con `quiet`; `--kavrion-live` es un adaptador
+  experimental UEFI-only que coloca KBI+initramfs (`kernel.efi` y
+  `initramfs.cpio`) y una entrada de arranque, pero el kernel Kavrion aún no
+  monta squashfs/ISO9660/loop, por lo que no es un live Kavrion completo.
+- **Próximo hito:** live Kavrion completo con soporte en el kernel de
+  ISO9660/SquashFS/loop, initramfs live y soporte KBI UEFI; `--kavrion-live`
+  seguirá como adaptador experimental hasta completar ese hito.
 - La validación de arranque real en QEMU/OVMF/BIOS/Secure Boot/TPM y la
   instalación E2E con los paquetes del perfil requieren red/mirrors Arch en el
   host; `scripts/build-iso-online.sh` + QEMU/OVMF cubren el camino online
@@ -349,10 +398,11 @@ al sistema destino.
 - `profile-full` requiere acceso a los paquetes AUR/extra de Hyprland
   (`quickshell-git`, etc.) mediante `--repo`, repo Kavrion firmado o mirrors
   con esos paquetes.
-- Integración fuera de este árbol (requiere cambios en otros repos, no hechos
-  aquí): sustituir `repos/kernel-packaging/iso/build-iso.sh` y sus referencias
-  a `mkarchiso`/`packaging-normal` por `mkxiso` como generador único;
-  actualizar `repos/kernel-packaging/docs/instalador-y-iso.md` y la
-  documentación/HANDOFF del workspace; publicar claves públicas del repo
-  Kavrion y el repositorio `[x]` firmado; añadir script de build local en
-  `scripts/` que invoque `mkxiso`.
+- Integración y trabajo pendiente: los perfiles oficiales viven en
+  `mkxiso/profile/` (online) y `mkxiso/profile-full/` (Hyprland), y el
+  constructor oficial del workspace es `scripts/build-iso-online.sh`; el perfil
+  `repos/kernel-packaging/iso` y su `build-iso.sh` con `mkarchiso` son legado y
+  se mantienen como referencia histórica. Queda publicar las claves públicas
+  del repo Kavrion y el repositorio `[x]` firmado, además del release firmado
+  de producción y el próximo hito del live Kavrion completo (ISO9660/SquashFS/
+  loop, initramfs live y KBI UEFI).
