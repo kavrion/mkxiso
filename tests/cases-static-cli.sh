@@ -50,10 +50,10 @@ test_syntax_and_docs() {
     assert_file_contains "profile grub config has persistence token" "$PROFILE/grub/grub.cfg" '%PERSISTENCE_PARAMS%'
     assert_file_contains "profile loopback mounted" "$PROFILE/grub/loopback.cfg" 'img_loop='
     assert_file_contains "profile syslinux uses kernel pkg token" "$PROFILE/syslinux/syslinux.cfg" 'vmlinuz-%KERNEL_PKG%'
-    assert_file_contains "profile systemd-boot entry token" \
-        "$PROFILE/efiboot/loader/entries/01-kavrion-linux.conf" 'vmlinuz-%KERNEL_PKG%'
-    assert_file_contains "profile archiso mkinitcpio hooks" \
-        "$PROFILE/airootfs/etc/mkinitcpio.conf.d/archiso.conf" 'archiso_loop_mnt'
+    assert_file_contains "profile systemd-boot KBI entry" \
+        "$PROFILE/efiboot/loader/entries/01-kavrion-live.conf" 'efi      /EFI/Linux/kavrion-live.efi'
+    assert_file_contains "profile uses Kavrion live initramfs" \
+        "$PROFILE/profiledef.sh" 'initramfs_mode="kavrion"'
     assert_file_contains "profile keyring README" "$PROFILE/airootfs/etc/xpm/keyring/README" 'public repository signing keys'
     assert_file_exists "profile-full profiledef" "$PROFILE_FULL/profiledef.sh"
     assert_file_exists "profile-full xpm.conf" "$PROFILE_FULL/xpm.conf"
@@ -75,10 +75,11 @@ test_syntax_and_docs() {
     assert_file_contains "README documents verity" "$MKXISO_DIR/README.md" 'verity'
     assert_file_contains "README documents ALA" "$MKXISO_DIR/README.md" 'ALA'
     assert_file_exists "profile pins reproducible source-date-epoch" "$PROFILE/source-date-epoch"
-    assert_file_contains "profile kernel cmdline is quiet" "$PROFILE/profiledef.sh" 'quiet'
+    assert_file_contains "profile kernel cmdline is explicit" "$PROFILE/profiledef.sh" 'systemd.firstboot=off'
+    assert_file_not_contains "profile kernel cmdline is not quiet" "$PROFILE/profiledef.sh" 'quiet'
     assert_file_not_contains "grub menu title has no Linux" "$PROFILE/grub/grub.cfg" 'X Linux'
     assert_file_not_contains "efiboot entry title has no Linux" \
-        "$PROFILE/efiboot/loader/entries/01-kavrion-linux.conf" 'X Linux'
+        "$PROFILE/efiboot/loader/entries/02-kavrion-auto.conf" 'X Linux'
     assert_file_contains "branding hook writes X identity" \
         "$PROFILE/hooks/post_packages/10-x-branding.sh" 'NAME="X"'
     assert_file_contains "branding hook masks compatibility timer" \
@@ -93,8 +94,8 @@ test_syntax_and_docs() {
         "$PROFILE/airootfs/root/.bash_profile" 'exit 0'
     assert_file_contains "live motd advertises xpm and xpm-aur" \
         "$PROFILE/airootfs/etc/motd" 'xpm-aur'
-    assert_file_contains "mkinitcpio zstd is single-threaded" \
-        "$PROFILE/airootfs/etc/mkinitcpio.conf.d/archiso.conf" '-T1'
+    assert_file_contains "profile defaults to UEFI systemd-boot" \
+        "$PROFILE/profiledef.sh" "bootmodes=('uefi.systemd-boot')"
     assert_file_contains "bootstrap zstd is single-threaded" "$PROFILE/profiledef.sh" "'-T1'"
     assert_file_contains "online build script pins source date epoch" \
         "$WORKSPACE/scripts/build-iso-online.sh" 'source-date-epoch'
@@ -208,9 +209,9 @@ test_dry_run() {
     assert_path_absent "dry-run does not create out dir" "$out"
     local needle
     for needle in "plan (dry-run" "arch: x86_64" "buildmodes: iso" \
-        "bootmodes: bios.syslinux uefi.grub" "iso_name: kavrion" "install_dir: arch" \
+        "bootmodes: uefi.systemd-boot" "iso_name: kavrion" "install_dir: arch" \
         "image_type: squashfs" "xpm_config:" "siglevels: package=required database=optional" \
-        "initramfs_mode: archiso-mkinitcpio live_kernel: linux" "root_strategy: auto" \
+        "initramfs_mode: kavrion live_kernel: kavrion-kernel" "root_strategy: auto" \
         "expected outputs:" "dry-run complete"; do
         assert_file_contains "dry-run plan reports $needle" "$out_file" "$needle"
     done
@@ -249,7 +250,9 @@ test_dry_run() {
         -w "$work" -o "$out" "$PROFILE"
     assert_file_contains "dry-run override label" "$LAST_OUT" "iso_label: LAB_OVR"
     assert_file_contains "dry-run override install_dir" "$LAST_OUT" "install_dir: dirx"
-    assert_file_contains "dry-run override packages count" "$LAST_OUT" "packages: 57"
+    local profile_pkg_count
+    profile_pkg_count="$(grep -cve '^[[:space:]]*$' -e '^[[:space:]]*#' "$PROFILE/packages.x86_64")"
+    assert_file_contains "dry-run override packages count" "$LAST_OUT" "packages: $((profile_pkg_count + 2))"
 
     SOURCE_DATE_EPOCH=$EPOCH run_cli_expect_ok "dry-run persistence option succeeds" \
         --dry-run --no-kavrion --persistence-label persist9 -w "$work" -o "$out" "$PROFILE"

@@ -167,10 +167,10 @@ Salidas por modo:
 | `--root-mode <modo>` | `auto`, `root`, `fakeroot`, `userns`, `none`, `strict`. |
 | `--scriptlet-mode <modo>` | `skip` (defecto), `auto`, `require`; prioridad CLI > `MKXISO_SCRIPTLET_MODE` > `XPM_SCRIPTLET_MODE` > perfil. |
 | `--alpm-hooks`/`--no-alpm-hooks` | Hooks ALPM (requieren chroot). |
-| `--initramfs-mode <modo>` | `auto`, `archiso-mkinitcpio`, `prebuilt`, `none`. |
+| `--initramfs-mode <modo>` | `auto`, `kavrion`, `archiso-mkinitcpio`, `prebuilt`, `none`. |
 | `--kernel`/`--initramfs` | Kernel/initramfs preconstruidos. |
-| `--live-kernel <arch\|kavrion>` | Kernel live Arch o `kavrion` (experimental, requiere `--kavrion-live`, UEFI-only). |
-| `--kavrion-live` | Adaptador experimental UEFI-only que añade entrada live KBI Kavrion (`--kavrion-kernel-efi`, `--kavrion-initramfs`); el live Kavrion completo es el próximo hito. |
+| `--live-kernel <arch\|kavrion>` | Kernel live `arch` o `kavrion` (perfil por defecto; UEFI-only). |
+| `--kavrion-live` | Ruta de producción UEFI-only del live Kavrion: añade KBI/initramfs live (`--kavrion-kernel-efi`, `--kavrion-initramfs`) y la entrada systemd-boot `X (Kavrion) live`. |
 | `--no-kavrion`, `--kavrion-repo DIR`, `--build-kavrion` | Overlay y repo Kavrion. |
 | `kavrion_overlay="online"` (perfil) | Overlay directo sin repo local: kernel, scripts, `xpm`/`xpkg`/`xpm-aur` como archivos; requiere `KAVRION_KERNEL_EFI`/`KAVRION_ONLINE_INITRAMFS`, `KAVRION_ONLINE_VERSION` opcional y binarios. |
 | `--offline` | Exige servidores `file://` en todos los repos. |
@@ -245,7 +245,7 @@ Extensiones Kavrion/mkxiso:
 | `xpm_gpg_dir`, `keyring_keys`, `keyring_packages`, `keyring_trust_x` | Keyring nativo. |
 | `kavrion_overlay` | `yes` (defecto), `no` u `online`; `online` instala el overlay directo sin repo local. |
 | `initramfs_mode`, `live_kernel_package`, `live_kernel_pkgbase`, `live_initramfs_config`, `live_kernel_prebuilt`, `live_initramfs_prebuilt` | Kernel/initramfs live. |
-| `kavrion_live_kernel`, `kavrion_live_initramfs` | KBI/EFI y `initramfs.cpio` del adaptador experimental `--kavrion-live` (UEFI-only). |
+| `kavrion_live_kernel`, `kavrion_live_initramfs` | KBI/EFI y `initramfs.cpio` del live Kavrion (UEFI-only). |
 | `arch_repositories`, `arch_mirror`, `arch_mirrors` | Repos Arch oficiales, mirror simple y lista de mirrors. |
 | `ala_date` | Snapshot `YYYY/MM/DD` del Arch Linux Archive. |
 | `root_strategy`, `scriptlets`, `alpm_hooks` | Privilegios y política xpm. |
@@ -350,21 +350,22 @@ locales), keyring GPG, plantillas, modos `iso`/`netboot`/`bootstrap`/
 shim, reproducibilidad bit-a-bit, `--resume`, `-r`/`--keep-work`,
 `--allow-rootless` y códigos de salida 2/3, overlay Kavrion, xpm offline/
 ALA (con doble falso de xpm), perfil full/Hyprland, `aarch64`, Kavrion live
-experimental, `validate-static.sh` y `qemu-harness.sh` (dry-run, contrato y
+`validate-static.sh` y `qemu-harness.sh` (dry-run, contrato y
 loop real con QEMU falso).
 
-Resultado de referencia en este host (2026-12-20): `785 passed, 0 failed,
+Resultado de referencia en este host (2026-12-21): `786 passed, 0 failed,
 0 skipped` con `bash tests/test.sh`. La suite rootless no arranca una ISO
 completa en QEMU/OVMF (usa dobles de `xpm`); la validación real se hace con
-`../scripts/build-iso-online.sh` y QEMU/OVMF contra mirrors Arch online: ISO
-UEFI arrancada con GRUB, `xinstall` online E2E (core y full/Hyprland con AUR
-vía `xpm-aur`) y arranque del sistema instalado con kernel Kavrion validadas
-en este host. El ISO final 2026.12.20 (SHA-256
-`82243b58d2250a49b7fc25ee6b1905a849e3af086358465d6a7964bdd640b8a0`) se
-reprodujo bit a bit en dos builds con workdirs limpios y
-`SOURCE_DATE_EPOCH=1797724800`; sobre ese ISO pasaron el E2E interactivo
-full/Hyprland (1257 s, sin `target is busy`) y el arranque del sistema
-instalado.
+`../scripts/build-iso-online.sh` y `../repos/kernel-tests/qemu/libvirt-live-smoke.py`
+contra mirrors Arch online: la ISO UEFI arranca con el kernel Kavrion real
+(ISO9660 + SquashFS + loop + overlay) y `systemd-boot`, y pasan las fases
+libvirt `live`, `auto` (autoinstalación `core`) e `installed` (login
+`x`/`kavrion`, `/proc/version` Kavrion y branding X). La ISO final vigente es
+`out/kavrion-live-final3/kavrion-2026.12.20-x86_64.iso` (SHA-256
+`9eb1eb00956505fcccbad4f5763465ea75d92221cc8c7449c1df35bc231f0137`,
+`SOURCE_DATE_EPOCH=1797724800`), reproducible bit a bit con un segundo build en
+`out/kavrion-live-final4/`. Queda pendiente repetir el E2E interactivo
+full/Hyprland con el nuevo live Kavrion y el release firmado de producción.
 
 ## ISO online de X (Kavrion kernel)
 
@@ -379,14 +380,21 @@ al sistema destino.
 
 ## Limitaciones y trabajo fuera de mkxiso
 
-- El live usa el kernel Arch (`linux`/`linux-aarch64`) e initramfs
-  `mkinitcpio-archiso`, oculto con `quiet`; `--kavrion-live` es un adaptador
-  experimental UEFI-only que coloca KBI+initramfs (`kernel.efi` y
-  `initramfs.cpio`) y una entrada de arranque, pero el kernel Kavrion aún no
-  monta squashfs/ISO9660/loop, por lo que no es un live Kavrion completo.
-- **Próximo hito:** live Kavrion completo con soporte en el kernel de
-  ISO9660/SquashFS/loop, initramfs live y soporte KBI UEFI; `--kavrion-live`
-  seguirá como adaptador experimental hasta completar ese hito.
+- Los perfiles `profile/` y `profile-full/` usan por defecto el live Kavrion
+  real (`initramfs_mode="kavrion"`, `live_kernel_package="kavrion-kernel"`,
+  `bootmodes=('uefi.systemd-boot')`): el medio arranca el KBI con initramfs
+  live, monta ISO9660 + SquashFS + loop + overlay y no incluye
+  `linux`/`mkinitcpio-archiso` ni `quiet`. `scripts/build-iso-online.sh`
+  construye y pasa `--kavrion-live --kavrion-kernel-efi ... --kavrion-initramfs ...`.
+- Los tests unitarios/E2E genéricos que no construyen KBI usan copias de perfil
+  adaptadas al modo legado `archiso-mkinitcpio`/`linux`; las pruebas `--check`
+  y `--dry-run` validan el perfil de producción por defecto.
+- La validación de arranque real en libvirt/QEMU/OVMF, Secure Boot/TPM y la
+  instalación E2E con los paquetes del perfil requieren red/mirrors Arch en el
+  host; `scripts/build-iso-online.sh` y
+  `repos/kernel-tests/qemu/libvirt-live-smoke.py` cubren el camino online
+  (perfil online, sin repo local), pero la suite rootless por defecto no los
+  ejecuta.
 - La validación de arranque real en QEMU/OVMF/BIOS/Secure Boot/TPM y la
   instalación E2E con los paquetes del perfil requieren red/mirrors Arch en el
   host; `scripts/build-iso-online.sh` + QEMU/OVMF cubren el camino online

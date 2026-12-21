@@ -161,10 +161,12 @@ EOF
 }
 
 test_e2e_profile_full_and_aarch64() {
+    local fullprof="$TMP_ROOT/full-prof"
+    make_profile_from "$PROFILE_FULL" "$fullprof" >/dev/null
     local work="$TMP_ROOT/full-work" out="$TMP_ROOT/full-out"
     local log="$TMP_ROOT/full.log"
     SOURCE_DATE_EPOCH=$EPOCH "$MKXISO" --prebuilt-root "$SYNTH_ROOT" --no-kavrion \
-        -w "$work" -o "$out" "$PROFILE_FULL" >"$log" 2>&1 || true
+        -w "$work" -o "$out" "$fullprof" >"$log" 2>&1 || true
     if [[ -s "$out/kavrion-full-2023.11.14-x86_64.iso" ]]; then
         pass "profile-full ISO produced"
     else
@@ -254,6 +256,12 @@ test_e2e_kavrion_live() {
         --prebuilt-root "$SYNTH_ROOT" --no-kavrion --kavrion-live \
         --kavrion-kernel-efi "$TMP_ROOT/kbi.efi" --kavrion-initramfs "$TMP_ROOT/bad-initramfs.cpio" \
         -w "$TMP_ROOT/kl-bad3" -o "$TMP_ROOT/kl-out3" "$prof"
+    local biosprof="$TMP_ROOT/kl-bios-prof"
+    make_profile_copy "$biosprof" >/dev/null
+    sed -i -e "s/^bootmodes=.*/bootmodes=('bios.syslinux')/" \
+        -e 's/^live_kernel_package=.*/live_kernel_package="kavrion-kernel"/' \
+        -e 's/^live_kernel_pkgbase=.*/live_kernel_pkgbase="kavrion-kernel"/' \
+        "$biosprof/profiledef.sh"
     SOURCE_DATE_EPOCH=$EPOCH run_cli_expect_fail "kavrion-live rejects BIOS bootmode" "requires UEFI bootmodes" \
-        --check --no-kavrion --kavrion-live "$PROFILE"
+        --check --no-kavrion --kavrion-live "$biosprof"
 }

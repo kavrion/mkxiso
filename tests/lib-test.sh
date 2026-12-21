@@ -203,11 +203,60 @@ run_cli_expect_ok() {
     fi
 }
 
-make_profile_copy() {
-    local dest="$1"
+# Copy a profile and adapt it to the legacy archiso-mkinitcpio/linux fixture
+# shape used by the generic mkxiso validation, E2E and negative tests. The
+# production profiles default to the Kavrion live KBI, which requires real
+# kernel/initramfs artifacts; the unit/dry-run tests exercise the production
+# profile directly while these fixture copies keep the generic paths covered.
+make_profile_from() {
+    local src="$1" dest="$2"
     rm -rf -- "$dest"
-    cp -a "$PROFILE" "$dest"
+    cp -a "$src" "$dest"
+    sed -i \
+        -e "s/^bootmodes=.*/bootmodes=('bios.syslinux' 'uefi.grub')/" \
+        -e 's/^initramfs_mode=.*/initramfs_mode="archiso-mkinitcpio"/' \
+        -e 's/^live_kernel_package=.*/live_kernel_package="linux"/' \
+        -e 's/^live_kernel_pkgbase=.*/live_kernel_pkgbase="linux"/' \
+        -e 's#^live_initramfs_config=.*#live_initramfs_config="/etc/mkinitcpio.conf.d/archiso.conf"#' \
+        -e 's/^kernel_params_x86_64=.*/kernel_params_x86_64="systemd.firstboot=off console=ttyS0 quiet"/' \
+        -e 's/^kernel_params_aarch64=.*/kernel_params_aarch64="systemd.firstboot=off quiet"/' \
+        "$dest/profiledef.sh"
+    mkdir -p "$dest/airootfs/etc/mkinitcpio.conf.d" "$dest/efiboot/loader/entries"
+    cat >"$dest/airootfs/etc/mkinitcpio.conf.d/archiso.conf" <<'EOF'
+HOOKS=(base udev microcode modconf kms memdisk archiso archiso_loop_mnt archiso_pxe_common archiso_pxe_nbd archiso_pxe_http archiso_pxe_nfs block filesystems keyboard)
+COMPRESSION="zstd"
+COMPRESSION_OPTIONS=(-T1 -19)
+EOF
+    cat >"$dest/efiboot/loader/entries/01-kavrion-linux.conf" <<'EOF'
+title    X (Kavrion) install medium (%ARCH%, UEFI)
+sort-key 01
+linux    /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-%KERNEL_PKG%
+initrd   /%INSTALL_DIR%/boot/%ARCH%/initramfs-%KERNEL_PKG%.img
+options  archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID% %KERNEL_PARAMS% %PERSISTENCE_PARAMS%
+EOF
+    rm -f "$dest/efiboot/loader/entries/01-kavrion-live.conf" \
+        "$dest/efiboot/loader/entries/02-kavrion-auto.conf"
+    printf 'timeout 10\ndefault 01-kavrion-linux.conf\n' >"$dest/efiboot/loader/loader.conf"
+    local pkgfile
+    for pkgfile in "$dest/packages.x86_64" "$dest/packages.aarch64"; do
+        [[ -f "$pkgfile" ]] || continue
+        if [[ "$pkgfile" == *aarch64 ]]; then
+            local pkg
+            for pkg in linux-aarch64 mkinitcpio-archiso; do
+                grep -qx "$pkg" "$pkgfile" || printf '%s\n' "$pkg" >>"$pkgfile"
+            done
+        else
+            local pkg
+            for pkg in linux mkinitcpio-archiso; do
+                grep -qx "$pkg" "$pkgfile" || printf '%s\n' "$pkg" >>"$pkgfile"
+            done
+        fi
+    done
     echo "$dest"
+}
+
+make_profile_copy() {
+    make_profile_from "$PROFILE" "$1"
 }
 
 make_base_profile() {

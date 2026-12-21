@@ -357,8 +357,10 @@ test_e2e_bootstrap() {
     fi
 
     local ciw="$TMP_ROOT/ci-work" cio="$TMP_ROOT/ci-out"
+    local ciprof="$TMP_ROOT/ci-prof"
+    make_profile_copy "$ciprof" >/dev/null
     SOURCE_DATE_EPOCH=$EPOCH "$MKXISO" --prebuilt-root "$SYNTH_ROOT" --no-kavrion \
-        -m bootstrap+iso -w "$ciw" -o "$cio" "$PROFILE" >"$TMP_ROOT/ci.log" 2>&1 || true
+        -m bootstrap+iso -w "$ciw" -o "$cio" "$ciprof" >"$TMP_ROOT/ci.log" 2>&1 || true
     assert_file_exists "bootstrap+iso produces ISO" "$cio/kavrion-2023.11.14-x86_64.iso"
     assert_file_exists "bootstrap+iso produces tarball" "$cio/kavrion-bootstrap-2023.11.14-x86_64.tar.zst"
     if jq -e '.buildmodes | index("bootstrap") != null and index("iso") != null' \
@@ -381,8 +383,10 @@ test_e2e_netboot() {
     fi
     local work="$TMP_ROOT/nb-work" out="$TMP_ROOT/nb-out"
     local log="$TMP_ROOT/nb.log"
+    local nbprof="$TMP_ROOT/nb-prof"
+    make_profile_copy "$nbprof" >/dev/null
     SOURCE_DATE_EPOCH=$EPOCH "$MKXISO" --prebuilt-root "$SYNTH_ROOT" --no-kavrion \
-        -m netboot -c "$CMS_CERT $CMS_KEY" -w "$work" -o "$out" "$PROFILE" >"$log" 2>&1 || true
+        -m netboot -c "$CMS_CERT $CMS_KEY" -w "$work" -o "$out" "$nbprof" >"$log" 2>&1 || true
     local nb="$out/kavrion-2023.11.14-x86_64-netboot"
     if [[ -d "$nb" ]]; then
         pass "netboot tree produced"

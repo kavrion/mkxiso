@@ -37,15 +37,15 @@ test_units_profile() {
     assert_eq "profile resolves iso_file" "kavrion-2023.11.14-x86_64.iso" "$iso_file"
     assert_eq "profile package siglevel" "required" "$package_siglevel"
     assert_eq "profile database siglevel" "optional" "$package_database_siglevel"
-    assert_eq "profile initramfs mode" "archiso-mkinitcpio" "$initramfs_mode"
-    assert_eq "profile live kernel package" "linux" "$live_kernel_package"
+    assert_eq "profile initramfs mode" "kavrion" "$initramfs_mode"
+    assert_eq "profile live kernel package" "kavrion-kernel" "$live_kernel_package"
     assert_eq "profile efi label" "ARCHISO_EFI" "$efi_label"
     assert_eq "profile sbom default" "yes" "$sbom"
     assert_eq "profile verity default" "no" "$verity"
     assert_eq "profile netboot server" "http://192.168.0.1" "$netboot_server"
     assert_eq "profile ext4 size" "32G" "$ext4_image_size"
     assert_eq "profile keyring packages" "archlinux-keyring" "${keyring_packages[0]:-}"
-    if array_contains "uefi.grub" "${bootmodes[@]}" && array_contains "bios.syslinux" "${bootmodes[@]}"; then
+    if array_contains "uefi.systemd-boot" "${bootmodes[@]}"; then
         pass "profile loads bootmodes"
     else
         fail "profile loads bootmodes" "got ${bootmodes[*]}"
@@ -60,8 +60,8 @@ test_units_profile() {
     assert_eq "profile file_permissions root" "0:0:750" "${file_permissions["/root"]:-}"
 
     load_profile_packages 1
-    if array_contains "base" "${PACKAGE_LIST[@]}" && array_contains "linux" "${PACKAGE_LIST[@]}" \
-        && array_contains "mkinitcpio-archiso" "${PACKAGE_LIST[@]}" \
+    if array_contains "base" "${PACKAGE_LIST[@]}" \
+        && array_contains "linux-firmware" "${PACKAGE_LIST[@]}" \
         && array_contains "intel-ucode" "${PACKAGE_LIST[@]}" \
         && array_contains "amd-ucode" "${PACKAGE_LIST[@]}" \
         && array_contains "zsh" "${PACKAGE_LIST[@]}"; then
@@ -69,7 +69,7 @@ test_units_profile() {
     else
         fail "profile package list parsed with microcode" "unexpected package list"
     fi
-    if (( ${#PACKAGE_LIST[@]} >= 50 )); then
+    if (( ${#PACKAGE_LIST[@]} >= 40 )); then
         pass "profile package list size"
     else
         fail "profile package list size" "got ${#PACKAGE_LIST[@]}"

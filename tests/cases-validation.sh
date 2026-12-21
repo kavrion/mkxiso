@@ -164,8 +164,9 @@ test_profile_validation() {
         --check --no-kavrion -m bootstrap "$dir"
     dir="$TMP_ROOT/neg-kavrion-live-pkg"
     make_profile_copy "$dir" >/dev/null
-    printf 'live_kernel_package="kavrion-kernel"\n' >>"$dir/profiledef.sh"
-    run_cli_expect_fail "reject kavrion live kernel without flag" "requires --kavrion-live" \
+    sed -i 's/^initramfs_mode=.*/initramfs_mode="kavrion"/' "$dir/profiledef.sh"
+    run_cli_expect_fail "reject kavrion initramfs with non-kavrion kernel" \
+        "initramfs_mode=kavrion requires live_kernel_package=kavrion-kernel" \
         --check --no-kavrion "$dir"
 
     # xpm.conf with sig_level=never.
