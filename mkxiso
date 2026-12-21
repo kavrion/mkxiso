@@ -219,7 +219,7 @@ run_live_pipeline() {
 
     local rootfs_done=0
     if stage_is_done rootfs && [[ -f "$ISO_DIR/$INSTALL_DIR/version" ]] \
-        && { [[ "$initramfs_mode" == "none" ]] || [[ -s "$BOOT_DIR/$KERNEL_IMAGE_NAME" ]]; }; then
+        && { [[ "$initramfs_mode" == "none" || "$initramfs_mode" == "kavrion" ]] || [[ -s "$BOOT_DIR/$KERNEL_IMAGE_NAME" ]]; }; then
         rootfs_done=1
         log_info "Resuming: reusing prepared live rootfs"
     fi

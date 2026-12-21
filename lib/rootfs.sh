@@ -1257,6 +1257,11 @@ validate_kavrion_live_inputs() {
 ensure_initramfs() {
     local boot="$WORK_ROOT/boot"
     mkdir -p -- "$boot" "$BOOT_DIR"
+    if [[ "$initramfs_mode" == "kavrion" || "$live_kernel_package" == "kavrion-kernel" ]]; then
+        validate_kavrion_live_inputs
+        NEED_EXTERNAL_UCODES=0
+        return 0
+    fi
     if [[ ! -s "$BOOT_DIR/$KERNEL_IMAGE_NAME" && -s "$boot/$KERNEL_IMAGE_NAME" ]]; then
         cp -a --no-preserve=ownership -- "$boot/$KERNEL_IMAGE_NAME" "$BOOT_DIR/"
     fi

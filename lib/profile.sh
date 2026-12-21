@@ -634,7 +634,7 @@ validate_profile() {
         if (( want_iso )) && (( ${#bootmodes[@]} == 0 )); then
             profile_validation_error "no usable bootmodes remain for architecture $arch"
         fi
-        if (( ${CLI_KAVRION_LIVE:-0} )); then
+        if (( ${CLI_KAVRION_LIVE:-0} )) || [[ "$live_kernel_package" == "kavrion-kernel" ]]; then
             for bootmode in "${bootmodes[@]}"; do
                 if [[ "$bootmode" == bios.* ]]; then
                     profile_validation_error "--kavrion-live requires UEFI bootmodes (Kavrion kernel is UEFI only)"
@@ -691,8 +691,8 @@ validate_profile() {
                 initramfs_mode="prebuilt"
             fi
             ;;
-        archiso-mkinitcpio|prebuilt|none) ;;
-        *) profile_validation_error "invalid initramfs_mode '$initramfs_mode' (archiso-mkinitcpio|prebuilt|none|auto)" ;;
+        archiso-mkinitcpio|prebuilt|none|kavrion) ;;
+        *) profile_validation_error "invalid initramfs_mode '$initramfs_mode' (archiso-mkinitcpio|kavrion|prebuilt|none|auto)" ;;
     esac
     if [[ -n "${CLI_INITRAMFS_MODE:-}" && "$CLI_INITRAMFS_MODE" != "auto" ]]; then
         initramfs_mode="$CLI_INITRAMFS_MODE"
@@ -720,8 +720,11 @@ validate_profile() {
             profile_validation_error "mkinitcpio config $archiso_conf must include the archiso hook"
         fi
     fi
-    if [[ "$live_kernel_package" == "kavrion-kernel" ]] && (( ! ${CLI_KAVRION_LIVE:-0} )); then
-        profile_validation_error "live_kernel_package=kavrion-kernel requires --kavrion-live (experimental live adapter)"
+    if [[ "$initramfs_mode" == "kavrion" && "$live_kernel_package" != "kavrion-kernel" ]]; then
+        profile_validation_error "initramfs_mode=kavrion requires live_kernel_package=kavrion-kernel"
+    fi
+    if [[ "$live_kernel_package" == "kavrion-kernel" ]]; then
+        initramfs_mode="kavrion"
     fi
     if [[ "$initramfs_mode" == "prebuilt" ]]; then
         local prebuilt_init="${live_initramfs_prebuilt:-}"

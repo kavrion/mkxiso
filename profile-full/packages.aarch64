@@ -3,16 +3,12 @@ linux-aarch64
 linux-firmware
 archlinux-keyring
 arch-install-scripts
-mkinitcpio
-mkinitcpio-archiso
-mkinitcpio-nfs-utils
 bzip2
 xz
 zstd
 dosfstools
 e2fsprogs
 gptfdisk
-grub
 efibootmgr
 os-prober
 systemd
@@ -35,7 +31,6 @@ iproute2
 pciutils
 usbutils
 edk2-shell
-syslinux
 terminus-font
 vim
 nano

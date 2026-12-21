@@ -1,17 +1,12 @@
 # Live environment packages for the Kavrion installer medium.
 # The live kernel is Arch's linux; the installed target boots kavrion-kernel.
 base
-linux
 linux-firmware
 intel-ucode
 amd-ucode
 archlinux-keyring
 arch-install-scripts
 binutils
-mkinitcpio
-mkinitcpio-archiso
-mkinitcpio-nfs-utils
-nbd
 bzip2
 xz
 zstd
@@ -19,7 +14,6 @@ dosfstools
 e2fsprogs
 gptfdisk
 diffutils
-grub
 efibootmgr
 os-prober
 systemd
@@ -42,10 +36,7 @@ kbd
 iproute2
 pciutils
 usbutils
-memtest86+
-memtest86+-efi
 edk2-shell
-syslinux
 terminus-font
 noto-fonts
 noto-fonts-emoji

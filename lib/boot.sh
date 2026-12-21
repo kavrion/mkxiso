@@ -57,7 +57,7 @@ copy_boot_to_iso() {
         [[ -f "$f" ]] || continue
         install -m0644 -- "$f" "$dest/"
     done
-    if [[ "$initramfs_mode" != "none" ]]; then
+    if [[ "$initramfs_mode" != "none" && "$initramfs_mode" != "kavrion" ]]; then
         [[ -f "$dest/$KERNEL_IMAGE_NAME" ]] || die "$KERNEL_IMAGE_NAME is missing from $BOOT_DIR"
         [[ -f "$dest/$INITRAMFS_IMAGE_NAME" ]] || die "$INITRAMFS_IMAGE_NAME is missing from $BOOT_DIR"
     fi
@@ -189,7 +189,7 @@ stage_kavrion_live_iso_artifacts() {
     install -d -m0755 -- "$ISO_DIR/EFI/Linux" "$ISO_DIR/$INSTALL_DIR/boot/$ARCH"
     install -m0644 -- "$KAVRION_LIVE_EFI_SRC" "$ISO_DIR/EFI/Linux/kavrion-live.efi"
     install -m0644 -- "$KAVRION_LIVE_INITRAMFS_SRC" "$ISO_DIR/$INSTALL_DIR/boot/$ARCH/initramfs-kavrion.img"
-    log_info "Staged experimental Kavrion live entry (KBI + initramfs)"
+    log_info "Staged Kavrion live entry (KBI + initramfs)"
 }
 
 setup_bootmode_uefi_grub() {
@@ -424,12 +424,12 @@ setup_bootmode_uefi_systemd_boot() {
             render_template "$entry" "$WORK_DIR/loader/entries/$(basename -- "$entry")"
         fi
     done
-    if kavrion_live_active; then
+    if kavrion_live_active && ! grep -qs 'EFI/Linux/kavrion-live.efi' "$WORK_DIR"/loader/entries/*.conf; then
         cat >"$WORK_DIR/loader/entries/03-kavrion-live.conf" <<EOF
-title    Kavrion live (experimental KBI)
+title    X (Kavrion) live
 sort-key 03
 efi      /EFI/Linux/kavrion-live.efi
-options  archisobasedir=${INSTALL_DIR} archisosearchuuid=${ISO_UUID} %KERNEL_PARAMS%
+options  kavrion.live=1 archisobasedir=${INSTALL_DIR} %KERNEL_PARAMS%
 EOF
         render_template "$WORK_DIR/loader/entries/03-kavrion-live.conf" "$WORK_DIR/loader/entries/03-kavrion-live.conf.rendered"
         mv -- "$WORK_DIR/loader/entries/03-kavrion-live.conf.rendered" "$WORK_DIR/loader/entries/03-kavrion-live.conf"

@@ -11,10 +11,10 @@ iso_file="%ISO_NAME%-%ISO_VERSION%-%ARCH%.iso"
 install_dir="arch"
 arch="x86_64"
 buildmodes=('iso')
-bootmodes=('bios.syslinux' 'uefi.grub')
+bootmodes=('uefi.systemd-boot')
 xpm_conf="xpm.conf"
 airootfs_image_type="squashfs"
-airootfs_image_tool_options=('-comp' 'xz' '-Xbcj' 'x86' '-b' '1M' '-Xdict-size' '1M')
+airootfs_image_tool_options=('-comp' 'gzip' '-b' '131072')
 bootstrap_tarball_compression=('zstd' '-c' '-T1' '--long' '-19')
 file_permissions=(
   ["/etc/shadow"]="0:0:400"
@@ -39,10 +39,10 @@ keyring_packages=('archlinux-keyring')
 keyring_keys=()
 keyring_trust_x="no"
 xpm_gpg_dir="/etc/xpm/gnupg"
-initramfs_mode="archiso-mkinitcpio"
-live_kernel_package="linux"
-live_kernel_pkgbase="linux"
-live_initramfs_config="/etc/mkinitcpio.conf.d/archiso.conf"
+initramfs_mode="kavrion"
+live_kernel_package="kavrion-kernel"
+live_kernel_pkgbase="kavrion-kernel"
+live_initramfs_config=""
 root_strategy="auto"
 scriptlets="skip"
 alpm_hooks="0"
@@ -60,5 +60,5 @@ sbom="yes"
 ext4_image_size="32G"
 netboot_server="http://192.168.0.1"
 kavrion_overlay="online"
-kernel_params_x86_64="systemd.firstboot=off console=ttyS0 quiet"
-kernel_params_aarch64="systemd.firstboot=off quiet"
+kernel_params_x86_64="systemd.firstboot=off"
+kernel_params_aarch64="systemd.firstboot=off"
