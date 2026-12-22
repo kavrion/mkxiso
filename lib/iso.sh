@@ -2,11 +2,11 @@
 # ISO 9660 image creation with xorriso.
 
 build_iso_image() {
-    local image_name="${ISO_NAME}-${ISO_VERSION}-${ARCH}.iso"
+    local image_name="${ISO_FILE_NAME:-${ISO_NAME}-${ISO_VERSION}-${ARCH}.iso}"
     local final="$OUT_DIR/$image_name"
     local tmp="$OUT_DIR/.${image_name}.tmp"
     mkdir -p -- "$OUT_DIR"
-    rm -f -- "$final" "$tmp"
+    rm -f -- "$final" "$tmp" "$final.sha256" "$final.sha512" "$final.sig" "$final.cms.sig"
 
     local has_bios=0 has_uefi=0 mode
     for mode in "${bootmodes[@]}"; do
@@ -66,7 +66,8 @@ build_iso_image() {
     if (( VERBOSE == 0 )); then
         xorriso_opts+=(-report_about SORRY)
     fi
-
+    local stamp
+    stamp="$(iso_date_stamp "$SOURCE_DATE_EPOCH")"
     local -a mkisofs_opts=(
         -iso-level 3
         -full-iso9660-filenames
@@ -77,6 +78,8 @@ build_iso_image() {
         -appid "$ISO_APPLICATION"
         -publisher "$ISO_PUBLISHER"
         -preparer "prepared by $APP_NAME"
+        "--modification-date=$stamp"
+        --set_all_file_dates "$stamp"
     )
     mkisofs_opts+=("${boot_opts[@]}")
 
@@ -89,11 +92,32 @@ build_iso_image() {
         "$ISO_DIR/"
 
     [[ -s "$tmp" ]] || die "xorriso did not produce an ISO image"
+    if (( has_bios || has_uefi )); then
+        local eltorito="$WORK_DIR/logs/el-torito.txt"
+        if ! xorriso -no_rc -indev "$tmp" -report_el_torito plain >"$eltorito" 2>&1; then
+            die "xorriso could not read back El Torito metadata from $image_name"
+        fi
+        if ! grep -qi 'El Torito\|El-Torito' "$eltorito"; then
+            die "ISO image is missing an El Torito boot record: $image_name"
+        fi
+    fi
     mv -- "$tmp" "$final"
     ISO_TMP_PATH=""
 
+    if (( ${CLI_NO_CHECKSUMS:-0} == 0 )); then
+        (
+            cd -- "$OUT_DIR" || exit 1
+            sha256sum "$image_name" >"${image_name}.sha256"
+            sha512sum "$image_name" >"${image_name}.sha512"
+        )
+        chmod 0644 -- "$final.sha256" "$final.sha512"
+    fi
+    sign_iso_image "$final"
     local bytes
     bytes="$(stat -c %s -- "$final")"
     log_info "Created ISO: $final ($bytes bytes)"
     printf 'ISO: %s (%s bytes)\n' "$final" "$bytes"
+    BUILD_OUTPUT_FILES+=("$final")
+    FINAL_ISO_PATH="$final"
+    FINAL_ISO_NAME="$image_name"
 }

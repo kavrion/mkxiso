@@ -1,22 +1,21 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034
+# X (Kavrion) live installer profile (archiso-compatible schema).
 
 iso_name="kavrion"
 iso_label="KAVRION_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
-iso_publisher="Kavrion - X - Xscriptor <https://xscriptor.io/x>"
-iso_application="Kavrion / X Linux Live Installer"
+iso_publisher="X - Xscriptor <https://xscriptor.io/x>"
+iso_application="X Live Installer (Kavrion kernel)"
 iso_version="$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
+iso_file="%ISO_NAME%-%ISO_VERSION%-%ARCH%.iso"
 install_dir="arch"
-buildmodes=('iso')
-bootmodes=('bios.syslinux' 'uefi.grub')
-packages_file="packages.x86_64"
 arch="x86_64"
+buildmodes=('iso')
+bootmodes=('uefi.systemd-boot')
 xpm_conf="xpm.conf"
 airootfs_image_type="squashfs"
-airootfs_image_tool_options=('-comp' 'xz' '-Xbcj' 'x86' '-b' '1M' '-Xdict-size' '1M')
-bootstrap_tarball_compression=('zstd' '-c' '-T0' '--auto-threads=logical' '--long' '-19')
-kavrion_overlay="yes"
-kernel_params_x86_64=""
+airootfs_image_tool_options=('-comp' 'gzip' '-b' '131072')
+bootstrap_tarball_compression=('zstd' '-c' '-T1' '--long' '-19')
 file_permissions=(
   ["/etc/shadow"]="0:0:400"
   ["/root"]="0:0:750"
@@ -25,4 +24,41 @@ file_permissions=(
   ["/root/.bash_profile"]="0:0:644"
   ["/usr/bin/x"]="0:0:755"
   ["/usr/bin/xinstall"]="0:0:755"
+  ["/etc/xpm/gnupg"]="0:0:700"
 )
+
+# Kavrion / mkxiso extensions.
+package_backend="xpm"
+package_bootstrap=('filesystem' 'bash')
+package_siglevel="required"
+package_database_siglevel="optional"
+local_repo_sig_level="required"
+local_repo_database_sig_level="required"
+kavrion_repo_sig_level="required"
+keyring_packages=('archlinux-keyring')
+keyring_keys=()
+keyring_trust_x="no"
+xpm_gpg_dir="/etc/xpm/gnupg"
+initramfs_mode="kavrion"
+live_kernel_package="kavrion-kernel"
+live_kernel_pkgbase="kavrion-kernel"
+live_initramfs_config=""
+root_strategy="auto"
+scriptlets="skip"
+alpm_hooks="0"
+finalizers=('default')
+cleanup_extra=()
+target_image=""
+target_image_dest="/root/x-target.tar.zst"
+squashfs_uncompressed_paths=()
+grub_ia32="yes"
+efi_label="ARCHISO_EFI"
+grub_disable_shim_lock="yes"
+secure_boot="no"
+verity="no"
+sbom="yes"
+ext4_image_size="32G"
+netboot_server="http://192.168.0.1"
+kavrion_overlay="online"
+kernel_params_x86_64="systemd.firstboot=off"
+kernel_params_aarch64="systemd.firstboot=off"

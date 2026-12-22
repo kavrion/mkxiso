@@ -1,0 +1,3 @@
+Place public repository signing keys here as *.pub or *.gpg files.
+x-keyring.service imports them into /etc/xpm/gnupg at boot.
+Never commit private keys to this directory.

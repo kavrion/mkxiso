@@ -1,0 +1,13 @@
+[Unit]
+Description=Initialize xpm keyring for signed repositories
+DefaultDependencies=no
+After=local-fs.target
+Before=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sh -c 'mkdir -p /etc/xpm/gnupg && chmod 700 /etc/xpm/gnupg; if [ -f /usr/share/pacman/keyrings/archlinux.gpg ]; then gpg --batch --homedir /etc/xpm/gnupg --import /usr/share/pacman/keyrings/archlinux.gpg; fi; if [ -f /usr/share/pacman/keyrings/archlinux-trusted ]; then gpg --batch --homedir /etc/xpm/gnupg --import-ownertrust /usr/share/pacman/keyrings/archlinux-trusted; fi; for k in /etc/xpm/keyring/*.pub /etc/xpm/keyring/*.gpg; do [ -f "$k" ] || continue; gpg --batch --homedir /etc/xpm/gnupg --import "$k"; done'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

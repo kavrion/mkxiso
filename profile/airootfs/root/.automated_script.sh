@@ -14,7 +14,12 @@ automated_script() {
     script="$(script_cmdline)"
     if [[ -n "${script}" && ! -x /tmp/startup_script ]]; then
         if [[ "${script}" =~ ^((http|https|ftp|tftp)://) ]]; then
-            until systemctl --quiet is-active network-online.target; do sleep 1; done
+            local tries=0
+            while ! systemctl --quiet is-active network-online.target 2>/dev/null; do
+                sleep 1
+                tries=$((tries + 1))
+                (( tries >= 120 )) && return 0
+            done
             curl "${script}" --location --retry-connrefused --retry 10 --fail -s -o /tmp/startup_script
             rt=$?
         else

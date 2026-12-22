@@ -1,0 +1,13 @@
+X full live medium (Hyprland desktop target; Kavrion kernel)
+
+Run `xinstall` to install the system (or `X_INSTALL_PLAIN=1 xinstall` for the
+text configurator). The target boots the Kavrion kernel with an ext4 root
+filesystem, systemd-boot and a Kavrion Boot Image (UEFI only).
+This autologged shell has xpm and xpm-aur preinstalled and configured for
+online packages if you prefer to install the system manually.
+
+Hyprland, Waybar, kitty and Hyprpaper are preconfigured under /etc/skel for
+the installed desktop user.
+
+Unattended: add `kavrion.auto=1` (or `xauto=1`) to the kernel command line and
+attach a disk labeled `cidata` with `x-install.json`.

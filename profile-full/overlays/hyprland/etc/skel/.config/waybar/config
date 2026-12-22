@@ -1,0 +1,6 @@
+{
+  "layer": "top",
+  "modules-left": ["hyprland/workspaces"],
+  "modules-right": ["network", "pulseaudio", "clock"],
+  "clock": { "format": "{:%Y-%m-%d %H:%M}" }
+}
