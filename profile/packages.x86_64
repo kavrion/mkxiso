@@ -1,5 +1,5 @@
 # Live environment packages for the Kavrion installer medium.
-# The live kernel is Arch's linux; the installed target boots kavrion-kernel.
+# The live medium and the installed target both boot the Kavrion kernel.
 base
 linux-firmware
 intel-ucode

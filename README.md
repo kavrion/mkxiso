@@ -259,8 +259,9 @@ Extensiones Kavrion/mkxiso:
 
 El perfil `profile/` incluye `xpm.conf` firmado (`sig_level=required`),
 `keyring_packages=('archlinux-keyring')`, servicio `x-keyring.service`,
-autologin/instalador `xinstall`, hooks `mkinitcpio-archiso`, microcódigo
-Intel/AMD, `bootstrap_packages.x86_64/aarch64`, `packages.aarch64`,
+autologin/instalador `xinstall`, `initramfs_mode="kavrion"` por defecto (KBI
+UEFI + initramfs live; sin `linux`/`mkinitcpio-archiso` en los perfiles),
+microcódigo Intel/AMD, `bootstrap_packages.x86_64/aarch64`, `packages.aarch64`,
 `source-date-epoch` (`1797724800`), `airootfs/etc/hostname` (`x`),
 configuraciones de GRUB, SYSLINUX y systemd-boot, y
 `hooks/post_packages/10-x-branding.sh`. Ese hook escribe `/usr/lib/os-release`
@@ -353,7 +354,7 @@ ALA (con doble falso de xpm), perfil full/Hyprland, `aarch64`, Kavrion live
 `validate-static.sh` y `qemu-harness.sh` (dry-run, contrato y
 loop real con QEMU falso).
 
-Resultado de referencia en este host (2026-12-21): `786 passed, 0 failed,
+Resultado de referencia en este host (2026-12-22): `786 passed, 0 failed,
 0 skipped` con `bash tests/test.sh`. La suite rootless no arranca una ISO
 completa en QEMU/OVMF (usa dobles de `xpm`); la validación real se hace con
 `../scripts/build-iso-online.sh` y `../repos/kernel-tests/qemu/libvirt-live-smoke.py`
@@ -361,11 +362,16 @@ contra mirrors Arch online: la ISO UEFI arranca con el kernel Kavrion real
 (ISO9660 + SquashFS + loop + overlay) y `systemd-boot`, y pasan las fases
 libvirt `live`, `auto` (autoinstalación `core`) e `installed` (login
 `x`/`kavrion`, `/proc/version` Kavrion y branding X). La ISO final vigente es
-`out/kavrion-live-final3/kavrion-2026.12.20-x86_64.iso` (SHA-256
-`9eb1eb00956505fcccbad4f5763465ea75d92221cc8c7449c1df35bc231f0137`,
+`out/kavrion-live-final31/kavrion-2026.12.20-x86_64.iso` (873.875.456 bytes,
+SHA-256 `7129e16a0f50289fda91493f78b4eb6b5cf2033581aa6d5d6def20df2165e86e`,
 `SOURCE_DATE_EPOCH=1797724800`), reproducible bit a bit con un segundo build en
-`out/kavrion-live-final4/`. Queda pendiente repetir el E2E interactivo
-full/Hyprland con el nuevo live Kavrion y el release firmado de producción.
+`out/kavrion-live-final32/` (mismo SHA-256). El ciclo libvirt `--phase all` pasa
+en ~8 min 52 s (autoinstalación core ~8,5 min frente a ~24 min de la
+referencia anterior) gracias a la extracción regular con `BufWriter` de 1 MiB
+en `xpm`, `parallel_downloads = 32` en el instalador y bins por tamaño en el
+heap del kernel (`free-list-alloc`); `Startup finished` del live quedó en
+~2,3-3,6 s. Queda pendiente el E2E interactivo full/Hyprland con el
+nuevo live Kavrion y el release firmado de producción.
 
 ## ISO online de X (Kavrion kernel)
 
@@ -395,11 +401,6 @@ al sistema destino.
   `repos/kernel-tests/qemu/libvirt-live-smoke.py` cubren el camino online
   (perfil online, sin repo local), pero la suite rootless por defecto no los
   ejecuta.
-- La validación de arranque real en QEMU/OVMF/BIOS/Secure Boot/TPM y la
-  instalación E2E con los paquetes del perfil requieren red/mirrors Arch en el
-  host; `scripts/build-iso-online.sh` + QEMU/OVMF cubren el camino online
-  (perfil online, sin repo local), pero la suite rootless por defecto no los
-  ejecuta.
 - El perfil no incluye claves públicas `x-repo` reales (no se versionan claves);
   colocar las claves públicas en `airootfs/etc/xpm/keyring/*.pub` o usar
   `keyring_keys=('ruta/publica.pub')` con `sig_level=required`.
@@ -412,5 +413,6 @@ al sistema destino.
   `repos/kernel-packaging/iso` y su `build-iso.sh` con `mkarchiso` son legado y
   se mantienen como referencia histórica. Queda publicar las claves públicas
   del repo Kavrion y el repositorio `[x]` firmado, además del release firmado
-  de producción y el próximo hito del live Kavrion completo (ISO9660/SquashFS/
-  loop, initramfs live y KBI UEFI).
+  de producción, la validación en hardware físico UEFI/Secure Boot/TPM y el E2E
+  interactivo full/Hyprland con el live Kavrion (el live Kavrion completo con
+  ISO9660/SquashFS/loop, initramfs live y KBI UEFI ya está cerrado).

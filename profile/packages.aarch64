@@ -1,6 +1,5 @@
-# AArch64 live environment packages (Arch Linux ARM naming for the kernel).
+# AArch64 live environment packages (Kavrion kernel only).
 base
-linux-aarch64
 linux-firmware
 archlinux-keyring
 arch-install-scripts
