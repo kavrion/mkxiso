@@ -362,21 +362,21 @@ contra mirrors Arch online: la ISO UEFI arranca con el kernel Kavrion real
 (ISO9660 + SquashFS + loop + overlay) y `systemd-boot`, y pasan las fases
 libvirt `live`, `auto` (autoinstalación `core`) e `installed` (login
 `x`/`kavrion`, `/proc/version` Kavrion y branding X). La ISO final vigente es
-`out/kavrion-live-final57/kavrion-2026.12.20-x86_64.iso` (870.481.920 bytes,
-SHA-256 `b45af54df3224c6f91a8db6efaa905f4fb70f16352c02eb149217815c4d06c94`,
+`out/kavrion-live-final65/kavrion-2026.12.20-x86_64.iso` (870.498.304 bytes,
+SHA-256 `616997ff3358909a37fbee90251b6f1ecc8ce667f5e96a9510e171d2924cb665`,
 `SOURCE_DATE_EPOCH=1797724800`), reproducible bit a bit con un segundo build en
-`out/kavrion-live-final58/` (mismo SHA-256). El ciclo libvirt `--phase all` pasa
-en ~13 min 53 s (autoinstalación core ~12 min 50 s frente a ~24 min de la
+`out/kavrion-live-final66/` (mismo SHA-256). El ciclo libvirt `--phase all` pasa
+en ~13 min 25 s (autoinstalación core ~12 min 20 s frente a ~24 min de la
 referencia anterior) gracias a la extracción regular con `BufWriter` de 1 MiB
 en `xpm`, `parallel_downloads = 32` en el instalador y bins por tamaño en el
 heap del kernel (`free-list-alloc`); `Startup finished` del live quedó en
-~2,3-3,6 s. El E2E interactivo full/Hyprland con `final57` completó paquetes,
-AUR y provisión (el wrapper de 3 h agotó el tiempo en `== nvim config` de
-`x setup --user`; la finalización se completó manualmente) y el disco arranca
-con SDDM activo, pero el login gráfico Hyprland queda pendiente por el fallo
-del bus de usuario `dbus-broker` (`launcher_add_listener ... Invalid
-argument`). Queda pendiente ese bus de usuario y el release firmado de
-producción.
+~2,3-3,6 s. El E2E interactivo full/Hyprland con `final65` completó paquetes, AUR y
+provisión (el wrapper de 3 h agotó el tiempo en `== nvim config` de
+`x setup --user`; la finalización se completó manualmente), y el login gráfico
+Hyprland vía SDDM funciona con contraseña y con autologin (Hyprland 0.57.2 +
+Quickshell). La limitación de `dbus-broker` de usuario quedó resuelta en el
+kernel y el instalador ya no fuerza `QT_WAYLAND_SHELL_INTEGRATION=layer-shell`.
+Queda pendiente el release firmado de producción.
 
 ## ISO online de X (Kavrion kernel)
 
@@ -419,5 +419,5 @@ al sistema destino.
   se mantienen como referencia histórica. Queda publicar las claves públicas
   del repo Kavrion y el repositorio `[x]` firmado, además del release firmado
   de producción, la validación en hardware físico UEFI/Secure Boot/TPM y el E2E
-  interactivo full/Hyprland con el live Kavrion (el live Kavrion completo con
+  interactivo full/Hyprland con autologin y login por contraseña (el live Kavrion completo con
   ISO9660/SquashFS/loop, initramfs live y KBI UEFI ya está cerrado).
