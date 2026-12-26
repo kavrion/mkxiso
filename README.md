@@ -1,5 +1,20 @@
 # mkxiso
 
+
+> **Actualización 2026-12-25:** están integradas las correcciones de teclado PS/2/VGA,
+> SMP con 10-16 vCPU, `O_NONBLOCK` de consola (systemd 263), branding de
+> systemd sin punto de versión y la consola GOP monocroma a pantalla completa
+> (sin franjas de color, con ANSI/cursor/UTF-8 para el TUI). La ISO vigente es
+> `out/kavrion-live-final69/kavrion-2026.12.20-x86_64.iso` (871.362.560 bytes,
+> SHA-256
+> `bb7c9166efcc76690623df12dda4ddad0a54dc50f8584d3664b7c623cb87e038`,
+> `SOURCE_DATE_EPOCH=1797724800`, systemd 263-1), reproducible bit a bit en
+> `out/kavrion-live-final70/`; `libvirt-live-smoke.py --phase all` pasa
+> `live`, `auto` core e `installed`, y `ps2-tui-smoke.py` recorre el
+> configurador completo con teclado PS/2/VGA. Evidencia en
+> `.local/tmp/final69-all/`. La validación interactiva full/Hyprland con
+> `final65` queda como histórica.
+
 Generador oficial de medios de instalación de X (kernel Kavrion) escrito en
 Bash. Sustituye a `mkarchiso` como generador de ISO y no invoca
 `mkarchiso`, `pacman` ni `pacstrap`: todas las transacciones de paquetes usan
