@@ -372,7 +372,7 @@ loop real con QEMU falso).
 Resultado de referencia en este host (2026-12-22): `786 passed, 0 failed,
 0 skipped` con `bash tests/test.sh`. La suite rootless no arranca una ISO
 completa en QEMU/OVMF (usa dobles de `xpm`); la validación real se hace con
-`../scripts/build-iso-online.sh` y `../repos/kernel-tests/qemu/libvirt-live-smoke.py`
+`../scripts/build-iso-online.sh` y `../repos/tests/qemu/libvirt-live-smoke.py`
 contra mirrors Arch online: la ISO UEFI arranca con el kernel Kavrion real
 (ISO9660 + SquashFS + loop + overlay) y `systemd-boot`, y pasan las fases
 libvirt `live`, `auto` (autoinstalación `core`) e `installed` (login
@@ -418,7 +418,7 @@ al sistema destino.
 - La validación de arranque real en libvirt/QEMU/OVMF, Secure Boot/TPM y la
   instalación E2E con los paquetes del perfil requieren red/mirrors Arch en el
   host; `scripts/build-iso-online.sh` y
-  `repos/kernel-tests/qemu/libvirt-live-smoke.py` cubren el camino online
+  `repos/tests/qemu/libvirt-live-smoke.py` cubren el camino online
   (perfil online, sin repo local), pero la suite rootless por defecto no los
   ejecuta.
 - El perfil no incluye claves públicas `x-repo` reales (no se versionan claves);
@@ -430,7 +430,7 @@ al sistema destino.
 - Integración y trabajo pendiente: los perfiles oficiales viven en
   `mkxiso/profile/` (online) y `mkxiso/profile-full/` (Hyprland), y el
   constructor oficial del workspace es `scripts/build-iso-online.sh`; el perfil
-  `repos/kernel-packaging/iso` y su `build-iso.sh` con `mkarchiso` son legado y
+  `repos/packaging/iso` y su `build-iso.sh` con `mkarchiso` son legado y
   se mantienen como referencia histórica. Queda publicar las claves públicas
   del repo Kavrion y el repositorio `[x]` firmado, además del release firmado
   de producción, la validación en hardware físico UEFI/Secure Boot/TPM y el E2E
