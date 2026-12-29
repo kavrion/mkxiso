@@ -4,7 +4,7 @@ Fecha de corte: 2026-12-16.
 
 Nota: documento histórico de planificación (corte 2026-12-16); el estado
 vigente y la validación actual están en [`../README.md`](../README.md) y
-[`SPEC.md`](SPEC.md) §13.
+[`SPEC.md`](SPEC.md) §13 (en [`spec/05-repro-seguridad-validacion-migracion-estado.md`](spec/05-repro-seguridad-validacion-migracion-estado.md)).
 
 Este documento planifica la implementación de `mkxiso` a partir de la
 especificación (`SPEC.md`) y de los hechos verificados (`RESEARCH.md`). No
@@ -34,12 +34,12 @@ Construir **primero un MVP de ISO con kernel live Arch (`linux`)** y backend
 - perfiles compatibles archiso (con extensión `xpm.conf`/repos locales),
 - rootfs `squashfs`,
 - bootmodes `uefi.grub` y `bios.syslinux` (los que usan los perfiles actuales
-  de `equislinux/x` y `kernel-packaging/iso`),
+  de `equislinux/x` y `repos/packaging/iso`),
 - estrategia de initramfs `archiso-mkinitcpio` con `mkinitcpio-archiso` (root o
   chroot funcional) y vía de escape `prebuilt`,
 - limpieza/metadata/checksums reproducibles,
 - validación estática + smoke QEMU/OVMF/SeaBIOS,
-- corrección de los gaps del perfil `kernel-packaging/iso` como prerrequisito
+- corrección de los gaps del perfil `repos/packaging/iso` como prerrequisito
   paralelo (fuera de `mkxiso/docs`).
 
 Dejar para fases posteriores: `uefi.systemd-boot` (M), bootstrap/netboot (M
@@ -131,7 +131,7 @@ validación real de arranque en UEFI/BIOS, no el ensamblado xorriso.
 - Esfuerzo: **M (3–4 días)**.
 - Dependencias: F0. No requiere root.
 - Criterio de salida: `mkxiso --check` detecta correctamente los gaps del perfil
-  `kernel-packaging/iso` (sin `archiso.conf`, sin `syslinux/`, etc.) y acepta
+  `repos/packaging/iso` (sin `archiso.conf`, sin `syslinux/`, etc.) y acepta
   un perfil mínimo de prueba; `--dry-run` no escribe fuera de `work_dir`/logs.
 
 ### F2 — Backend `xpm`: config, keyring y staging rootfs
@@ -258,7 +258,7 @@ validación real de arranque en UEFI/BIOS, no el ensamblado xorriso.
   (transporte dentro de `airootfs`, exclusión de recompresión con
   `squashfs_uncompressed_paths`) y validación con un perfil tipo `x-full`
   (base+tools+repo offline+target). En paralelo, corregir el perfil
-  `kernel-packaging/iso` y el instalador para el e2e completo.
+  `repos/packaging/iso` y el instalador para el e2e completo.
 - Entregables: soporte de `target_image`/`squashfs_uncompressed_paths` en
   `lib/rootfs.sh`/`lib/image.sh`; perfil corregido fuera de `mkxiso` (no es
   entrega de este documento); tests e2e con repo offline.
@@ -308,7 +308,7 @@ F3 (metadata/finalizers) depende de F2 y alimenta F4/F5
 Perfil corregido (prerrequisito de e2e) puede hacerse en paralelo a F2-F4
 ```
 
-- **Paralelizable con F1/F2**: corregir el perfil `kernel-packaging/iso`
+- **Paralelizable con F1/F2**: corregir el perfil `repos/packaging/iso`
   (archiso.conf, syslinux o quitar BIOS, zsh/.zshrc/.bash_profile, keyring
   service, `packages_file`, condición de autoinstall). Es un bloque independiente
   y desbloquea las pruebas reales.
@@ -392,7 +392,7 @@ sustituir la corrección del perfil ni ocultarla con defaults silenciosos.
    rootfs automáticamente a partir de `keyring_packages`/`keyring_keys` y si
    `xpm.conf` live debe ser `required` o `never` para repos locales/Arch.
    Recomendación: preparar keyring público en el rootfs y dejar que el perfil
-   declare `package_siglevel`; el perfil de `kernel-packaging` debería migrar
+   declare `package_siglevel`; el perfil de `repos/packaging` debería migrar
    a keyring inicializado y `required` donde aplique.
 7. **Reproducibilidad de GRUB/FAT**: decidir si se exige hash bit-a-bit de la
    ISO o "contenido reproducible con diferencias documentadas"; recomendación:
@@ -408,7 +408,7 @@ sustituir la corrección del perfil ni ocultarla con defaults silenciosos.
     ya permite una entrada KBI/initramfs y `live_kernel_package=kavrion-kernel`
     exige ese adaptador; sigue siendo experimental porque el kernel aún no
     soporta ISO9660/SquashFS/loop. El live Kavrion completo (ISO9660/SquashFS/
-    loop + initramfs live + KBI UEFI) es el próximo hito fuera de este MVP.
+    loop + initramfs live + KBI UEFI) era el próximo hito fuera de este MVP en la fecha de corte; quedó cerrado el 2026-12-22.
 
 ---
 
@@ -430,7 +430,7 @@ sustituir la corrección del perfil ni ocultarla con defaults silenciosos.
       initramfs de forma aislada.
 - [ ] Live contiene `xpm`, `xinstall`/helpers, `/etc/xpm/gnupg` (si el perfil
       lo declara); `xpm --version` y `xinstall --help` funcionan.
-- [ ] Con el perfil `kernel-packaging/iso` corregido y repo Arch local/red:
+- [ ] Con el perfil `repos/packaging/iso` corregido y repo Arch local/red:
       autoinstall con `cidata` completa, apaga, y el disco instalado arranca
       UEFI con `systemd-boot` + KBI Kavrion hasta `Multi-User System` y login
       por serial.
@@ -458,7 +458,7 @@ rootless/root, los finalizers explícitos, la generación/validación del
 initramfs live, los boot payloads, la ESP FAT y el ensamblado xorriso.
 
 El MVP debe atacar primero F1–F5 con kernel Arch y un perfil mínimo, y en
-paralelo corregir los gaps del perfil `kernel-packaging/iso` (G1–G5). La mayor
+paralelo corregir los gaps del perfil `repos/packaging/iso` (G1–G5). La mayor
 incertidumbre es la ejecución de `mkinitcpio` en un host sin root/chroot
 completo; debe resolverse temprano en F4 con la vía `prebuilt` como escape y
 con un test en entorno con root para el generador real. El live con kernel
