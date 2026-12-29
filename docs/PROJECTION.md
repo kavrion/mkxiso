@@ -68,12 +68,12 @@ validación real de arranque en UEFI/BIOS, no el ensamblado xorriso.
 ### 2.1 Activos existentes que se reutilizan
 
 - `xpm 0.1.1` y `xpkg 0.1.0` compilados en `repos/{xpm,xpkg}/target/release/`.
-- `repos/kernel-packaging/tools/build-packages.sh` produce el repo local
+- `repos/packaging/tools/build-packages.sh` produce el repo local
   `kavrion.db`/`kavrion.files` con `kavrion-kernel`, política, scripts y
   herramientas; `mkxiso` no lo reimplementa, solo consume `local_repo_paths`.
-- `repos/kernel-packaging/installer/` (`xinstall`, `install.sh`,
+- `repos/packaging/installer/` (`xinstall`, `install.sh`,
   `autoinstall.sh`) y `scripts/` (`x setup`, `x kernel sync`).
-- `repos/kernel-packaging/iso/` como perfil inicial, una vez corregidos sus
+- `repos/packaging/iso/` como perfil inicial, una vez corregidos sus
   gaps.
 - `equislinux/x/airootfs/etc/mkinitcpio.conf.d/archiso.conf`, configs
   grub/syslinux, keyring service y `grub/loopback.cfg` como referencias
@@ -98,7 +98,7 @@ validación real de arranque en UEFI/BIOS, no el ensamblado xorriso.
   `/usr/share/pacman/keyrings/archlinux.gpg` (presente) o desde el
   `archlinux-keyring` del rootfs, y necesita red o un mirror Arch local para
   `xpm sync/install`. Para CI determinista conviene un repo Arch local.
-- **Perfil actual incompleto**: `repos/kernel-packaging/iso` falla la
+- **Perfil actual incompleto**: `repos/packaging/iso` falla la
   validación de archiso (falta `syslinux/` con `bios.syslinux`) y no arrancaría
   como live (falta `archiso.conf`, keyring live, lanzamiento del instalador).
   Es un prerrequisito de prueba, no una funcionalidad de `mkxiso`.
@@ -264,7 +264,7 @@ validación real de arranque en UEFI/BIOS, no el ensamblado xorriso.
   entrega de este documento); tests e2e con repo offline.
 - Esfuerzo: **S–M (1–3 días)** en `mkxiso`; la corrección del perfil y
   validación del instalador es **M (2–3 días)** adicional como trabajo paralelo
-  en `repos/kernel-packaging`.
+  en `repos/packaging`.
 - Dependencias: F1–F6; repositorios locales de Arch/paquetes ya disponibles.
 - Criterio de salida: ISO con `x-target.tar.zst` arranca live y el instalador
   offline completa la instalación y el disco instalado alcanza

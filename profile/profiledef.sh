@@ -48,9 +48,12 @@ scriptlets="skip"
 alpm_hooks="0"
 finalizers=('default')
 cleanup_extra=()
-target_image=""
-target_image_dest="/root/x-target.tar.zst"
+target_image="${KAVRION_TARGET_IMAGE:-}"
+target_image_dest="/root/kavrion-target.ext4.zst"
 squashfs_uncompressed_paths=()
+if [[ -n "$target_image" ]]; then
+  squashfs_uncompressed_paths=('root/kavrion-target.ext4.zst')
+fi
 grub_ia32="yes"
 efi_label="ARCHISO_EFI"
 grub_disable_shim_lock="yes"

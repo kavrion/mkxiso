@@ -14,7 +14,7 @@ Fuentes principales:
 - Paquete `archiso 92-1` extraído: `usr/bin/mkarchiso`,
   `usr/share/doc/archiso/*`, `usr/share/archiso/configs/{baseline,releng}`.
 - Checkout de referencia `equislinux/x` y `equislinux/x-full`.
-- Workspace: `repos/kernel-packaging`, `repos/xpm`, `repos/xpkg`.
+- Workspace: `repos/packaging`, `repos/xpm`, `repos/xpkg`.
 - Inventario y sondas del host de build.
 
 ---
@@ -599,7 +599,7 @@ Instalador `equislinux/x` (`airootfs/root/x-installer/install.sh`):
 
 ## 3. Activos actuales del workspace
 
-### 3.1 Perfil ISO legado en `repos/kernel-packaging/iso` (histórico)
+### 3.1 Perfil ISO legado en `repos/packaging/iso` (histórico)
 
 Contenido actual:
 
@@ -663,7 +663,7 @@ halt/reboot; kernel `vmlinuz-linux` e `initramfs-linux.img`.
 - Si no encuentra `mkarchiso`, aborta dejando el perfil staged en
   `out/work/profile`.
 
-### 3.2 `repos/kernel-packaging/tools/build-packages.sh`
+### 3.2 `repos/packaging/tools/build-packages.sh`
 
 - Construye con `cargo xtask uefi --release --offline` y
   `initramfs/build.sh` (salvo `KAVRION_SKIP_BUILD=1`).
@@ -853,7 +853,7 @@ Hechos de implementación (fuente Rust):
 
 ### 3.6 Initramfs Kavrion frente a requisito live de Arch
 
-- `repos/kernel-packaging/initramfs/init.c` + `init.ld` + `build.sh` producen
+- `repos/packaging/initramfs/init.c` + `init.ld` + `build.sh` producen
   `init` ELF freestanding estático (~13 KiB) y `initramfs.cpio` newc
   reproducible.
 - Flujo del `/init` oficial:
@@ -968,10 +968,10 @@ que fallaría en este host. `mksquashfs -all-root`, `mkfs.fat`, `mcopy`/`mmd`,
 
 ---
 
-## 6. Gaps verificados del perfil ISO legado (`repos/kernel-packaging/iso`, histórico)
+## 6. Gaps verificados del perfil ISO legado (`repos/packaging/iso`, histórico)
 
 Nota histórica: este análisis corresponde al perfil legado
-`repos/kernel-packaging/iso`. Los perfiles oficiales actuales son
+`repos/packaging/iso`. Los perfiles oficiales actuales son
 `mkxiso/profile/` (online) y `mkxiso/profile-full/` (Hyprland), que ya cubren
 keyring, branding X + Kavrion, autoinstalación y shell fallback. El live
 Kavrion completo (ISO9660/SquashFS/loop + initramfs live + KBI UEFI) es el
@@ -1051,7 +1051,7 @@ próximo hito.
   `profile/{profiledef.sh,packages.x86_64,pacman.conf,grub/grub.cfg}`,
   `profile/airootfs/**`, `installer/xfull-install`,
   `tests/offline-install.sh`, `manifests/*`, `configs/pacman-build.conf`.
-- Workspace: `repos/kernel-packaging/{README.md,PKGBUILD,kernel.preset,uki.conf,initramfs/**,installer/**,iso/**,policy/**,scripts/**,tools/build-packages.sh,tests/run.sh,tests/installer-test.sh,docs/**}`,
+- Workspace: `repos/packaging/{README.md,PKGBUILD,kernel.preset,uki.conf,initramfs/**,installer/**,iso/**,policy/**,scripts/**,tools/build-packages.sh,tests/run.sh,tests/installer-test.sh,docs/**}`,
   `repos/xpm/{README.md,docs/en/*.md,etc/xpm.conf.example,crates/**}`,
   `repos/xpkg/{README.md,docs/*.md,crates/**}`,
   `docs/{estado-y-roadmap.md,proposito-y-alcance.md}`.

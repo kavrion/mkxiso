@@ -397,8 +397,8 @@ prepare_kavrion_repo() {
     fi
 
     KAVRION_WORKSPACE="${KAVRION_WORKSPACE:-$(cd -- "$SCRIPT_DIR/.." && pwd)}"
-    local pkg_dir="$KAVRION_WORKSPACE/repos/kernel-packaging"
-    [[ -d "$pkg_dir" ]] || die "Kavrion workspace not found at $KAVRION_WORKSPACE (missing repos/kernel-packaging)"
+    local pkg_dir="$KAVRION_WORKSPACE/repos/packaging"
+    [[ -d "$pkg_dir" ]] || die "Kavrion workspace not found at $KAVRION_WORKSPACE (missing repos/packaging)"
 
     local force_local=0
     if [[ -n "${CLI_KAVRION_REPO:-}" || -n "${KAVRION_REPO_OUT:-}" ]] || (( CLI_BUILD_KAVRION )); then
@@ -457,7 +457,7 @@ prepare_kavrion_repo() {
             KAVRION_REPO_DIR=""
         done
         if [[ -z "${KAVRION_REPO_DIR:-}" ]]; then
-            die "local Kavrion repo not found; run repos/kernel-packaging/tools/build-packages.sh, pass --kavrion-repo DIR, or use --no-kavrion"
+            die "local Kavrion repo not found; run repos/packaging/tools/build-packages.sh, pass --kavrion-repo DIR, or use --no-kavrion"
         fi
     fi
 
@@ -894,18 +894,21 @@ finalize_live_root() {
 }
 
 apply_kavrion_online_overlay() {
-    local pkg_dir="$KAVRION_WORKSPACE/repos/kernel-packaging"
+    local pkg_dir="$KAVRION_WORKSPACE/repos/packaging"
     [[ -d "$pkg_dir/scripts" && -d "$pkg_dir/installer" ]] || die "missing Kavrion overlay source under $pkg_dir"
     [[ -n "${KAVRION_ONLINE_KERNEL_EFI:-}" && -s "$KAVRION_ONLINE_KERNEL_EFI" ]] || die "internal error: online kernel.efi not prepared"
     [[ -n "${KAVRION_ONLINE_INITRAMFS:-}" && -s "$KAVRION_ONLINE_INITRAMFS" ]] || die "internal error: online initramfs.cpio not prepared"
 
     log_info "Applying online Kavrion live overlay (no local package repository)"
+    if [[ -n "${KAVRION_FAST_ZSTD:-}" && -s "$KAVRION_FAST_ZSTD" ]]; then
+        install -d -m0755 "$WORK_ROOT/usr/lib/kavrion"
+        install -m0755 "$KAVRION_FAST_ZSTD" "$WORK_ROOT/usr/lib/kavrion/fast-zstd"
+    fi
     install -d -m0755 \
         "$WORK_ROOT/usr/bin" \
         "$WORK_ROOT/usr/share/kavrion" \
         "$WORK_ROOT/usr/share/kavrion/kernel-policy" \
         "$WORK_ROOT/usr/lib/kavrion/kernel-policy" \
-        "$WORK_ROOT/usr/share/x" \
         "$WORK_ROOT/etc" \
         "$WORK_ROOT/etc/xpm/gnupg" \
         "$WORK_ROOT/etc/xpm/keyring" \
@@ -915,13 +918,10 @@ apply_kavrion_online_overlay() {
     install -m0755 "$KAVRION_XPKG_BIN" "$WORK_ROOT/usr/bin/xpkg"
     install -m0755 "$KAVRION_XPM_AUR_BIN" "$WORK_ROOT/usr/bin/xpm-aur"
 
-    rm -rf -- "$WORK_ROOT/usr/share/kavrion/scripts" "$WORK_ROOT/usr/share/kavrion/installer" \
-        "$WORK_ROOT/usr/share/x/config"
-    mkdir -p -- "$WORK_ROOT/usr/share/kavrion/scripts" "$WORK_ROOT/usr/share/kavrion/installer" \
-        "$WORK_ROOT/usr/share/x/config"
+    rm -rf -- "$WORK_ROOT/usr/share/kavrion/scripts" "$WORK_ROOT/usr/share/kavrion/installer"
+    mkdir -p -- "$WORK_ROOT/usr/share/kavrion/scripts" "$WORK_ROOT/usr/share/kavrion/installer"
     cp -a --no-preserve=ownership,mode,timestamps,xattr -- "$pkg_dir/scripts/." "$WORK_ROOT/usr/share/kavrion/scripts/"
     cp -a --no-preserve=ownership,mode,timestamps,xattr -- "$pkg_dir/installer/." "$WORK_ROOT/usr/share/kavrion/installer/"
-    cp -a --no-preserve=ownership,mode,timestamps,xattr -- "$pkg_dir/scripts/config/." "$WORK_ROOT/usr/share/x/config/"
     find "$WORK_ROOT/usr/share/kavrion/scripts" "$WORK_ROOT/usr/share/kavrion/installer" \
         -type f \( -name '*.sh' -o -name 'x' -o -name 'xinstall' \) \
         -exec chmod 0755 {} +
@@ -934,6 +934,9 @@ apply_kavrion_online_overlay() {
     mkdir -p -- "$kdir"
     install -m0644 "$KAVRION_ONLINE_KERNEL_EFI" "$kdir/kernel.efi"
     install -m0644 "$KAVRION_ONLINE_INITRAMFS" "$kdir/initramfs.cpio"
+    if [[ -n "${KAVRION_ONLINE_KBI:-}" && -s "$KAVRION_ONLINE_KBI" ]]; then
+        install -m0644 "$KAVRION_ONLINE_KBI" "$kdir/kavrion-${KAVRION_ONLINE_VERSION}.efi"
+    fi
     printf '%s\n' "$KAVRION_ONLINE_VERSION" > "$kdir/version"
     printf '%s\n' "1" > "$kdir/abi"
     printf '%s\n' "$ARCH" > "$kdir/arch"
@@ -986,7 +989,7 @@ apply_kavrion_overlay() {
         return 0
     fi
     [[ -n "${KAVRION_REPO_DIR:-}" ]] || die "internal error: Kavrion repo not prepared"
-    local pkg_dir="$KAVRION_WORKSPACE/repos/kernel-packaging"
+    local pkg_dir="$KAVRION_WORKSPACE/repos/packaging"
     local need
     for need in "$pkg_dir/scripts" "$pkg_dir/installer"; do
         [[ -e "$need" ]] || die "missing Kavrion overlay source: $need"

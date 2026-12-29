@@ -32,7 +32,7 @@ la fase lo permita (con limitaciones explícitas y detección previa).
 ### 1.2 Objetivos funcionales iniciales
 
 - Sustituir `mkarchiso` en los perfiles de X (kernel Kavrion) (oficiales en
-  `mkxiso/profile` y `mkxiso/profile-full`; `repos/kernel-packaging/iso`
+  `mkxiso/profile` y `mkxiso/profile-full`; `repos/packaging/iso`
   legado).
 - Aceptar las opciones CLI y los campos de perfil de archiso donde tenga
   sentido, con extensiones explícitas para Kavrion/`xpm`/imagen offline.
@@ -1290,12 +1290,12 @@ Detalles de harness:
 
 ## 12. Compatibilidad, migración y límites
 
-### 12.1 Perfiles: oficiales en `mkxiso` y legado en `repos/kernel-packaging/iso`
+### 12.1 Perfiles: oficiales en `mkxiso` y legado en `repos/packaging/iso`
 
 Los perfiles oficiales viven en `mkxiso/profile/` (online,
 `kavrion_overlay="online"`) y `mkxiso/profile-full/` (full Hyprland), con
 branding X + Kavrion, keyring, autoinstalación y shell fallback. El perfil
-`repos/kernel-packaging/iso` es legado y se conserva como referencia histórica;
+`repos/packaging/iso` es legado y se conserva como referencia histórica;
 para que fuese construible con `mkxiso` (o archiso) habría que corregir en él
 (fuera del alcance de `mkxiso/docs`):
 
@@ -1363,14 +1363,14 @@ para que fuese construible con `mkxiso` (o archiso) habría que corregir en él
 - `mkxiso -w work -o out <profile>` produce una ISO arrancable en OVMF (UEFI
   GRUB o systemd-boot) y SeaBIOS (syslinux) con el kernel live Arch y rootfs
   squashfs; los perfiles oficiales son `mkxiso/profile` (online) y
-  `mkxiso/profile-full` (Hyprland), mientras `repos/kernel-packaging/iso` es
+  `mkxiso/profile-full` (Hyprland), mientras `repos/packaging/iso` es
   legado.
 - El live monta `/run/archiso/bootmnt` y llega a login root; `xpm`, `xinstall`
   y helpers están presentes.
 - Los perfiles oficiales (`mkxiso/profile` y `mkxiso/profile-full`) ejecutan
   autoinstall con `cidata` en QEMU/OVMF y el disco instalado arranca hasta
   `Multi-User System` con `systemd-boot` + KBI Kavrion; el perfil legado
-  `repos/kernel-packaging/iso` queda como referencia histórica.
+  `repos/packaging/iso` queda como referencia histórica.
 - `mkxiso --dry-run` y `mkxiso --check` detectan perfiles incompletos antes de
   construir (por ejemplo falta `archiso.conf` o `syslinux/`).
 - Build repetible con `SOURCE_DATE_EPOCH` fijo (hash estable o diferencias
@@ -1431,5 +1431,5 @@ cambios respecto al MVP descrito arriba:
   `linux` + `mkinitcpio-archiso` oculto con `quiet`); el arranque real de la
   ISO online depende de mirrors/repo con los paquetes del perfil; quedan
   pendientes las claves públicas del repo Kavrion, el release firmado de
-  producción y la validación en hardware. `repos/kernel-packaging/iso` es
+  producción y la validación en hardware. `repos/packaging/iso` es
   legado; los perfiles oficiales son `mkxiso/profile` y `mkxiso/profile-full`.

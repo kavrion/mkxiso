@@ -129,13 +129,13 @@ test_e2e_kavrion_overlay() {
     local fake
     fake="$(make_fake_tools)"
     local ws="$TMP_ROOT/fake-ws"
-    mkdir -p "$ws/repos/kernel-packaging/scripts/bin" "$ws/repos/kernel-packaging/installer"
-    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/kernel-packaging/scripts/bin/x"
-    chmod +x "$ws/repos/kernel-packaging/scripts/bin/x"
-    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/kernel-packaging/installer/xinstall"
-    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/kernel-packaging/installer/install.sh"
-    chmod +x "$ws/repos/kernel-packaging/installer/xinstall" "$ws/repos/kernel-packaging/installer/install.sh"
-    cat >"$ws/repos/kernel-packaging/installer/kavrion-autoinstall.service" <<'EOF'
+    mkdir -p "$ws/repos/packaging/scripts/bin" "$ws/repos/packaging/installer"
+    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/packaging/scripts/bin/x"
+    chmod +x "$ws/repos/packaging/scripts/bin/x"
+    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/packaging/installer/xinstall"
+    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/packaging/installer/install.sh"
+    chmod +x "$ws/repos/packaging/installer/xinstall" "$ws/repos/packaging/installer/install.sh"
+    cat >"$ws/repos/packaging/installer/kavrion-autoinstall.service" <<'EOF'
 [Unit]
 Description=Fake autoinstall
 [Service]
@@ -207,19 +207,18 @@ test_e2e_kavrion_online_overlay() {
     local fake
     fake="$(make_fake_tools)"
     local ws="$TMP_ROOT/fake-online-ws"
-    mkdir -p "$ws/repos/kernel-packaging/scripts/bin" "$ws/repos/kernel-packaging/scripts/config" \
-        "$ws/repos/kernel-packaging/installer" "$ws/repos/kernel-packaging/policy" \
-        "$ws/repos/kernel-packaging/initramfs"
-    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/kernel-packaging/scripts/bin/x"
-    chmod +x "$ws/repos/kernel-packaging/scripts/bin/x"
-    printf 'sample\n' >"$ws/repos/kernel-packaging/scripts/config/sample.conf"
-    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/kernel-packaging/installer/install.sh"
-    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/kernel-packaging/installer/xinstall"
-    chmod +x "$ws/repos/kernel-packaging/installer/install.sh" "$ws/repos/kernel-packaging/installer/xinstall"
-    printf 'name = "kavrion-kernel-policy"\n' >"$ws/repos/kernel-packaging/policy/policy.toml"
-    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/kernel-packaging/initramfs/build.sh"
-    chmod +x "$ws/repos/kernel-packaging/initramfs/build.sh"
-    cat >"$ws/repos/kernel-packaging/installer/kavrion-autoinstall.service" <<'EOF'
+    mkdir -p "$ws/repos/packaging/scripts/bin" \
+        "$ws/repos/packaging/installer" "$ws/repos/packaging/policy" \
+        "$ws/repos/packaging/initramfs"
+    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/packaging/scripts/bin/x"
+    chmod +x "$ws/repos/packaging/scripts/bin/x"
+    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/packaging/installer/install.sh"
+    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/packaging/installer/xinstall"
+    chmod +x "$ws/repos/packaging/installer/install.sh" "$ws/repos/packaging/installer/xinstall"
+    printf 'name = "kavrion-kernel-policy"\n' >"$ws/repos/packaging/policy/policy.toml"
+    printf '#!/bin/sh\nexit 0\n' >"$ws/repos/packaging/initramfs/build.sh"
+    chmod +x "$ws/repos/packaging/initramfs/build.sh"
+    cat >"$ws/repos/packaging/installer/kavrion-autoinstall.service" <<'EOF'
 [Unit]
 Description=Fake autoinstall
 [Service]
@@ -253,7 +252,7 @@ EOF
     assert_symlink "online overlay xinstall symlink" "$target/usr/bin/xinstall" "/usr/share/kavrion/installer/xinstall"
     assert_file_exists "online overlay scripts copied" "$target/usr/share/kavrion/scripts/bin/x"
     assert_file_exists "online overlay installer copied" "$target/usr/share/kavrion/installer/install.sh"
-    assert_file_exists "online overlay x config copied" "$target/usr/share/x/config/sample.conf"
+    assert_path_absent "online overlay has no vendored x config" "$target/usr/share/x/config"
     assert_file_exists "online overlay kernel efi copied" "$target/usr/share/kavrion/kernel/0.1.0-kavrion/kernel.efi"
     assert_file_exists "online overlay initramfs copied" "$target/usr/share/kavrion/kernel/0.1.0-kavrion/initramfs.cpio"
     assert_symlink "online overlay kernel current symlink" "$target/usr/share/kavrion/kernel/current" "0.1.0-kavrion"
