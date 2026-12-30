@@ -294,7 +294,7 @@ Hechos de implementación (fuente Rust):
   squashfs/overlay/cow), además de soporte de bootloader para cargar
   `kernel.efi` + initramfs live, o embeker el initramfs live en un KBI/UKI
   específico.
-- Nota de actualización (2026-12-29): estas limitaciones describen la
+- Nota de actualización (2026-12-30): estas limitaciones describen la
   instantánea de 2026-12-16; el kernel incorpora después ISO9660/SquashFS/loop
   y el live Kavrion real se cerró el 2026-12-22 (ISO9660 + SquashFS + loop +
   overlay + initramfs live + KBI UEFI).

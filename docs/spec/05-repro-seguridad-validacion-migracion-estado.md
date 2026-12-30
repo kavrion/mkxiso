@@ -272,7 +272,7 @@ rootfs squashfs:
 
 ---
 
-## 13. Estado implementado (corte 2026-12-20; actualizado 2026-12-29)
+## 13. Estado implementado (corte 2026-12-20; actualizado 2026-12-30)
 
 Esta especificación se mantiene como contrato de diseño; el estado real del
 código y de la validación local está documentado en
@@ -309,19 +309,19 @@ descrito arriba:
 - Firmas y reproducibilidad: claves externas GPG/CMS/PE (`sbsign`), shim
   opcional, homedir temporal eliminado al finalizar, `SOURCE_DATE_EPOCH`
   aplicado a imagen/FAT/ISO/tar; doble build bit-idéntico verificado.
-- Tests: en la oleada 2026-12-29 no se re-ejecutó `mkxiso/tests/test.sh`; la
+- Tests: en la oleada 2026-12-30 no se re-ejecutó `mkxiso/tests/test.sh`; la
   última pasada histórica dio 785 passed / 1 failed (caso 629 preexistente) /
-  0 skipped. La validación vigente del workspace es 3006 tests con
+  0 skipped. La validación vigente del workspace es 3251 tests con
   fmt/clippy/UEFI OK y `repos/packaging/tests/run.sh` OK. La suite local de
   `mkxiso` cubre perfil, config, modos, imágenes, firmas, reproducibilidad,
   resume, rootless, KBI, aarch64, `qemu-harness.sh` y `validate-static.sh`, sin
   CI remota ni root.
-- ISO construida vigente (histórica, 2026-12-25; no re-ejecutada en la oleada
-  2026-12-29): `out/kavrion-live-final69/kavrion-2026.12.20-x86_64.iso`
-  (871.362.560 bytes, SHA-256
-  `bb7c9166efcc76690623df12dda4ddad0a54dc50f8584d3664b7c623cb87e038`,
+- ISO vigente (2026-12-30
+  2026-12-30): `out/kavrion-online-final5/kavrion-2026.12.20-x86_64.iso`
+  (821.641.216 bytes, SHA-256
+  `d25cac3d31d7b29eb6ba766e00b23d1861d13e0cab42234bc4e821c9ecd56fd5`,
   `SOURCE_DATE_EPOCH=1797724800`, systemd 263-1), reproducible bit a bit en
-  `out/kavrion-live-final70/`, con `libvirt-live-smoke.py --phase all` verde
+  `out/kavrion-online-final6/`, con `libvirt-live-smoke.py --phase all` verde
   (`live`, `auto` core e `installed`) y `ps2-tui-smoke.py` completando el
   configurador. Queda como histórica la validación interactiva full/Hyprland
   con `final65` y la ISO online `out/kavrion-live-final65/`.
