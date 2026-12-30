@@ -1,26 +1,26 @@
 # mkxiso
 
 
-> **Estado 2026-12-29:** todos los repositorios están commiteados y mergeados a
-> `main`/`dev`, con árbol limpio. Validación vigente: workspace con 3006 tests,
+> **Estado 2026-12-30:** todos los repositorios están commiteados y mergeados a
+> `main`/`dev`, con árbol limpio. Validación vigente: workspace con 3251 tests,
 > `fmt`/`clippy`/UEFI OK y `repos/packaging/tests/run.sh` OK. En esta oleada no
 > se re-ejecutaron builds de ISO, `mkxiso/tests/test.sh`, `xpm`/`xpkg`/`xpm-aur`
 > ni smokes QEMU/libvirt; la última pasada histórica de `mkxiso` dio 785/786
 > (fallo preexistente del caso 629).
 
-> **Histórico 2026-12-25 (última ISO construida):** están integradas las
+> **Actualización 2026-12-30 (última ISO construida):** están integradas las
 > correcciones de teclado PS/2/VGA, SMP con 10-16 vCPU, `O_NONBLOCK` de consola
 > (systemd 263), branding de systemd sin punto de versión y la consola GOP
 > monocroma a pantalla completa (sin franjas de color, con ANSI/cursor/UTF-8
 > para el TUI). La última ISO construida es
-> `out/kavrion-live-final69/kavrion-2026.12.20-x86_64.iso` (871.362.560 bytes,
+> `out/kavrion-online-final5/kavrion-2026.12.20-x86_64.iso` (821.641.216 bytes,
 > SHA-256
-> `bb7c9166efcc76690623df12dda4ddad0a54dc50f8584d3664b7c623cb87e038`,
+> `d25cac3d31d7b29eb6ba766e00b23d1861d13e0cab42234bc4e821c9ecd56fd5`,
 > `SOURCE_DATE_EPOCH=1797724800`, systemd 263-1), reproducible bit a bit en
-> `out/kavrion-live-final70/`; `libvirt-live-smoke.py --phase all` pasa
+> `out/kavrion-online-final6/`; `libvirt-live-smoke.py --phase all` pasa
 > `live`, `auto` core e `installed`, y `ps2-tui-smoke.py` recorre el
 > configurador completo con teclado PS/2/VGA. Evidencia en
-> `.local/tmp/final69-all/`. La validación interactiva full/Hyprland con
+> `.local/tmp/final5-live/`. La validación interactiva full/Hyprland con
 > `final65` queda como histórica.
 
 Generador oficial de medios de instalación de X (kernel Kavrion) escrito en
@@ -379,27 +379,27 @@ ALA (con doble falso de xpm), perfil full/Hyprland, `aarch64`, Kavrion live
 `validate-static.sh` y `qemu-harness.sh` (dry-run, contrato y
 loop real con QEMU falso).
 
-Validación vigente (2026-12-29): `mkxiso/tests/test.sh` no se re-ejecutó en la
+Validación vigente (2026-12-30): `mkxiso/tests/test.sh` no se re-ejecutó en la
 última oleada. Su última pasada histórica dio `785 passed, 1 failed, 0 skipped`
 con `bash tests/test.sh`; el fallo es el caso 629, preexistente. En la pasada
 histórica del 2026-12-22 la suite dio `786 passed, 0 failed, 0 skipped`. En la
-oleada actual sí se validó el workspace (3006 tests, `fmt`/`clippy`/UEFI OK) y
-`repos/packaging/tests/run.sh` OK; no se re-ejecutaron builds de ISO ni smokes
+oleada actual sí se validó el workspace (3251 tests, `fmt`/`clippy`/UEFI OK) y
+`repos/packaging/tests/run.sh` OK; en el cierre 2026-12-30 se ejecutaron builds de ISO reproducibles `final5`/`final6` y smokes
 QEMU/libvirt.
 
 La suite rootless no arranca una ISO completa en QEMU/OVMF (usa dobles de
 `xpm`); la validación real se hace con `../scripts/build-iso-online.sh` y
 `../repos/tests/qemu/libvirt-live-smoke.py` contra mirrors Arch online. La
-última ISO construida (2026-12-25, no re-ejecutada en la oleada 2026-12-29) es
-`out/kavrion-live-final69/kavrion-2026.12.20-x86_64.iso` (871.362.560 bytes,
-SHA-256 `bb7c9166efcc76690623df12dda4ddad0a54dc50f8584d3664b7c623cb87e038`,
+última ISO construida (2026-12-25, re-ejecutada en el cierre 2026-12-30) es
+`out/kavrion-online-final5/kavrion-2026.12.20-x86_64.iso` (821.641.216 bytes,
+SHA-256 `d25cac3d31d7b29eb6ba766e00b23d1861d13e0cab42234bc4e821c9ecd56fd5`,
 `SOURCE_DATE_EPOCH=1797724800`, systemd 263-1), reproducible bit a bit en
-`out/kavrion-live-final70/`. Arranca con el kernel Kavrion real (ISO9660 +
+`out/kavrion-online-final6/`. Arranca con el kernel Kavrion real (ISO9660 +
 SquashFS + loop + overlay) y `systemd-boot`; pasan las fases libvirt `live`,
 `auto` (autoinstalación `core`) e `installed` (login `x`/`kavrion`,
 `/proc/version` Kavrion y branding X) y `ps2-tui-smoke.py` recorre el
 configurador completo con teclado PS/2/VGA; evidencia en
-`.local/tmp/final69-all/`. Los ciclos históricos con `final65`
+`.local/tmp/final5-live/`. Los ciclos históricos con `final65`
 (`out/kavrion-live-final65/kavrion-2026.12.20-x86_64.iso`, SHA-256
 `616997ff3358909a37fbee90251b6f1ecc8ce667f5e96a9510e171d2924cb665`,
 reproducible en `out/kavrion-live-final66/`) quedan como históricos: el E2E

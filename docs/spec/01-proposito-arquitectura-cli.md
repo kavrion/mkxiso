@@ -2,7 +2,7 @@
 
 [← Índice de SPEC](../SPEC.md) · [Siguiente: perfil y xpm →](02-perfil-xpm.md)
 
-> Nota de estado (2026-12-29): este documento conserva el contrato de diseño
+> Nota de estado (2026-12-30): este documento conserva el contrato de diseño
 > original del MVP; el live Kavrion real (ISO9660/SquashFS/loop + initramfs
 > live + KBI UEFI) se incorporó y validó el 2026-12-22. El estado vigente y la
 > validación local están en [`../../README.md`](../../README.md).
